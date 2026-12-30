@@ -19,7 +19,17 @@ import { runModelPicker } from "./model-picker"
 import { runPicker } from "./picker"
 import { Spinner } from "./spinner"
 import { promptConfirm, promptText, showFullScreenMessage } from "./terminal"
-import { formatUsd, padPlain, theme, truncatePlain, wrapAnsiText } from "./theme"
+import {
+    DATE_FORMAT_PRESETS,
+    formatDateWithPattern,
+    formatUsd,
+    padPlain,
+    setDateFormat,
+    setMonochrome,
+    theme,
+    truncatePlain,
+    wrapAnsiText,
+} from "./theme"
 
 interface MenuItem {
     id: string
@@ -275,11 +285,71 @@ async function runGenerationSubmenu(config: PixConfig, paths: PixPaths): Promise
     }
 }
 
+async function runDateFormatPicker(currentFormat: string): Promise<string | null> {
+    const now = Date.now()
+    const items: MenuItem[] = [
+        ...DATE_FORMAT_PRESETS.map((pattern) => ({
+            id: `preset:${pattern}`,
+            label: pattern,
+            value: formatDateWithPattern(now, pattern),
+            description:
+                pattern === currentFormat
+                    ? "Active format"
+                    : "Select this preset date format",
+        })),
+        {
+            id: "custom",
+            label: "Custom Format...",
+            value: currentFormat,
+            description: "Tokens: YYYY YY MMMM MMM MM M DD D dddd ddd HH H hh h mm ss A a",
+        },
+        {
+            id: "back",
+            label: "← Back",
+            value: "",
+            description: "Keep current date format",
+        },
+    ]
+
+    const chosen = await runPicker<MenuItem>({
+        title: "Settings › UI Preferences › Date Format",
+        searchable: false,
+        initialSelectedId: (it) => it.id === `preset:${currentFormat}`,
+        getItems: () => items,
+        renderItem: (item, sel, width) => {
+            const left = padPlain(item.label, 24)
+            const right = truncatePlain(item.value, Math.max(12, width - 30))
+            if (sel) return theme.highlightRow(`> ${left}  ${right}`)
+            return `  ${left}  ${theme.accent(right)}`
+        },
+        renderFooter: (item) => theme.muted(item?.description ?? ""),
+        helpLine: "↑↓ Navigate · Enter Select · Esc Back",
+    })
+
+    if (!chosen || chosen.id === "back") return null
+    if (chosen.id.startsWith("preset:")) {
+        return chosen.id.slice("preset:".length)
+    }
+
+    const custom = await promptText("Custom Date Format", {
+        defaultValue: currentFormat,
+        subtitle: "Tokens: YYYY YY MMMM MMM MM M DD D dddd ddd (optional time: HH h mm A)",
+    })
+    return custom && custom.trim() ? custom.trim() : null
+}
+
 async function runUiSubmenu(config: PixConfig, paths: PixPaths): Promise<PixConfig> {
     let current = config
 
     while (true) {
+        const datePreview = formatDateWithPattern(Date.now(), current.ui.dateFormat)
         const items: MenuItem[] = [
+            {
+                id: "monochrome",
+                label: "Black & White Mode",
+                value: current.ui.monochrome ? "on" : "off",
+                description: "Render the entire UI and Markdown in monochrome black & white (no colors)",
+            },
             {
                 id: "renderMarkdown",
                 label: "Render Markdown",
@@ -291,6 +361,18 @@ async function runUiSubmenu(config: PixConfig, paths: PixPaths): Promise<PixConf
                 label: "Show Usage & Cost",
                 value: current.ui.showUsage ? "on" : "off",
                 description: "Show model, token counts, OpenRouter USD cost, and latency after each reply",
+            },
+            {
+                id: "showDateTime",
+                label: "Show Date & Time",
+                value: current.ui.showDateTime ? "on" : "off",
+                description: "Show date/time in the chat header bar and timestamps on each message",
+            },
+            {
+                id: "dateFormat",
+                label: "Date Format",
+                value: `${current.ui.dateFormat} (${datePreview})`,
+                description: "Choose a preset or enter a custom date format (e.g. D MMM YYYY/ddd)",
             },
             {
                 id: "stream",
@@ -331,22 +413,42 @@ async function runUiSubmenu(config: PixConfig, paths: PixPaths): Promise<PixConf
                         ? theme.success(right)
                         : item.value === "off"
                           ? theme.muted(right)
-                          : right
+                          : theme.accent(right)
                 return `  ${left}  ${rightStyled}`
             },
             renderFooter: (item) => theme.muted(item?.description ?? ""),
-            helpLine: "↑↓ Navigate · Enter Toggle · Esc Back",
+            helpLine: "↑↓ Navigate · Enter Toggle/Edit · Esc Back",
         })
 
         if (!choice || choice.id === "back") return current
 
-        const key = choice.id as keyof PixConfig["ui"]
+        if (choice.id === "dateFormat") {
+            const nextFmt = await runDateFormatPicker(current.ui.dateFormat)
+            if (nextFmt) {
+                current = {
+                    ...current,
+                    ui: {
+                        ...current.ui,
+                        dateFormat: nextFmt,
+                    },
+                }
+                setDateFormat(nextFmt)
+                await saveConfig(current, paths)
+            }
+            continue
+        }
+
+        const key = choice.id as Exclude<keyof PixConfig["ui"], "dateFormat">
+        const nextVal = !current.ui[key]
         current = {
             ...current,
             ui: {
                 ...current.ui,
-                [key]: !current.ui[key],
+                [key]: nextVal,
             },
+        }
+        if (key === "monochrome") {
+            setMonochrome(nextVal)
         }
         await saveConfig(current, paths)
     }
@@ -481,7 +583,7 @@ export async function runSettingsMenu(ctx: SettingsContext): Promise<SettingsRes
         const effectiveKey = resolveEffectiveApiKey(config)
         const keySource = process.env.OPENROUTER_API_KEY?.trim() ? " (env)" : ""
         const genSummary = `temp=${config.generation.temperature} · max=${config.generation.maxTokens} · reasoning=${config.generation.reasoningEffort}`
-        const uiSummary = `md=${config.ui.renderMarkdown ? "on" : "off"} · usage=${config.ui.showUsage ? "on" : "off"} · stream=${config.ui.stream ? "on" : "off"}`
+        const uiSummary = `bw=${config.ui.monochrome ? "on" : "off"} · time=${config.ui.showDateTime ? "on" : "off"} · md=${config.ui.renderMarkdown ? "on" : "off"} · usage=${config.ui.showUsage ? "on" : "off"}`
 
         const items: MenuItem[] = [
             {

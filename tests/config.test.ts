@@ -42,6 +42,11 @@ describe("config store", () => {
         cfg.generation.maxTokens = 8192
         cfg.generation.reasoningEffort = "medium"
         cfg.generation.systemPrompt = "Line 1\nLine 2 with \"quotes\""
+        expect(cfg.ui.showDateTime).toBe(true)
+        expect(cfg.ui.dateFormat).toBe("D MMM YYYY/ddd")
+        cfg.ui.monochrome = true
+        cfg.ui.showDateTime = false
+        cfg.ui.dateFormat = "YYYY-MM-DD (ddd)"
         cfg.shortcuts.sum = "Summarize cleanly: {{input}}"
 
         await saveConfig(cfg, paths)
@@ -53,6 +58,9 @@ describe("config store", () => {
         expect(loaded.generation.maxTokens).toBe(8192)
         expect(loaded.generation.reasoningEffort).toBe("medium")
         expect(loaded.generation.systemPrompt).toBe('Line 1\nLine 2 with "quotes"')
+        expect(loaded.ui.monochrome).toBe(true)
+        expect(loaded.ui.showDateTime).toBe(false)
+        expect(loaded.ui.dateFormat).toBe("YYYY-MM-DD (ddd)")
         expect(loaded.shortcuts.sum).toBe("Summarize cleanly: {{input}}")
     })
 

@@ -1,3 +1,4 @@
+import { formatDateTime } from "../ui/theme"
 import type {
     ChatMessage,
     CompletionRequestOptions,
@@ -39,19 +40,7 @@ interface RawStreamChunk {
 }
 
 export function buildDateTimeContext(now: Date = new Date()): string {
-    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-    const day = days[now.getDay()]
-    const datePart = now.toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-    })
-    const timePart = now.toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-    })
-    return `Current date and time: ${day}, ${datePart}, ${timePart}. Only mention the date or time when relevant or asked.`
+    return `Current date and time: ${formatDateTime(now.getTime())}. Only mention the date or time when relevant or asked.`
 }
 
 export function buildSystemMessages(systemPrompt: string, now: Date = new Date()): ChatMessage[] {

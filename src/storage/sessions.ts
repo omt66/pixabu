@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite"
 import * as crypto from "crypto"
+import { formatDateTime } from "../ui/theme"
 import { openDatabase } from "./db"
 
 export type MessageRole = "user" | "assistant" | "system"
@@ -375,8 +376,8 @@ export class SessionStore {
             "",
             `- **Session ID**: \`${session.id}\``,
             `- **Model**: \`${session.model}\``,
-            `- **Created**: ${new Date(session.createdAt).toLocaleString()}`,
-            `- **Updated**: ${new Date(session.updatedAt).toLocaleString()}`,
+            `- **Created**: ${formatDateTime(session.createdAt)}`,
+            `- **Updated**: ${formatDateTime(session.updatedAt)}`,
             `- **Tokens**: ${session.totalPromptTokens.toLocaleString()} in / ${session.totalCompletionTokens.toLocaleString()} out`,
             `- **Cost**: $${session.totalCostUsd.toFixed(6)}`,
             "",

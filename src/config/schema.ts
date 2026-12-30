@@ -21,9 +21,12 @@ export interface GenerationConfig {
 export interface UiConfig {
     renderMarkdown: boolean
     showUsage: boolean
+    showDateTime: boolean
+    dateFormat: string
     stream: boolean
     autoTitle: boolean
     confirmExit: boolean
+    monochrome: boolean
 }
 
 export interface PixConfig {
@@ -34,6 +37,7 @@ export interface PixConfig {
 }
 
 export const DEFAULT_MODEL = "google/gemini-2.5-flash"
+export const DEFAULT_DATE_FORMAT = "D MMM YYYY/ddd"
 
 export const DEFAULT_SYSTEM_PROMPT = [
     "You are PixAI, a helpful, concise, and accurate terminal assistant.",
@@ -92,9 +96,12 @@ export function createDefaultConfig(): PixConfig {
         ui: {
             renderMarkdown: true,
             showUsage: true,
+            showDateTime: true,
+            dateFormat: DEFAULT_DATE_FORMAT,
             stream: true,
             autoTitle: true,
             confirmExit: false,
+            monochrome: false,
         },
         shortcuts: { ...DEFAULT_SHORTCUTS },
     }
@@ -193,9 +200,16 @@ export function normalizeConfig(raw: unknown): PixConfig {
             renderMarkdown:
                 typeof ui.renderMarkdown === "boolean" ? ui.renderMarkdown : defaults.ui.renderMarkdown,
             showUsage: typeof ui.showUsage === "boolean" ? ui.showUsage : defaults.ui.showUsage,
+            showDateTime:
+                typeof ui.showDateTime === "boolean" ? ui.showDateTime : defaults.ui.showDateTime,
+            dateFormat:
+                typeof ui.dateFormat === "string" && ui.dateFormat.trim()
+                    ? ui.dateFormat.trim()
+                    : defaults.ui.dateFormat,
             stream: typeof ui.stream === "boolean" ? ui.stream : defaults.ui.stream,
             autoTitle: typeof ui.autoTitle === "boolean" ? ui.autoTitle : defaults.ui.autoTitle,
             confirmExit: typeof ui.confirmExit === "boolean" ? ui.confirmExit : defaults.ui.confirmExit,
+            monochrome: typeof ui.monochrome === "boolean" ? ui.monochrome : defaults.ui.monochrome,
         },
         shortcuts: normalizeShortcuts(obj.shortcuts, defaults.shortcuts),
     }

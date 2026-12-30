@@ -63,6 +63,11 @@ export class FullScreen {
         return getTerminalSize()
     }
 
+    clear(): void {
+        if (!this.active) return
+        process.stdout.write("\x1b[2J\x1b[H")
+    }
+
     /**
      * Paints an exact full-viewport frame (rows lines) using synchronized output
      * so there is zero flicker on Windows Terminal, iTerm2, Kitty, WezTerm, etc.

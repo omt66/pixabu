@@ -33,10 +33,13 @@ import { runFirstRunSetup, runSettingsMenu } from "../ui/settings-menu"
 import { Spinner } from "../ui/spinner"
 import { promptConfirm } from "../ui/terminal"
 import {
+    formatDateTime,
     formatDuration,
     formatRelativeTime,
     formatUsd,
     padPlain,
+    setDateFormat,
+    setMonochrome,
     truncatePlain,
 } from "../ui/theme"
 import { resolveAttachments } from "./attachments"
@@ -121,6 +124,7 @@ export class PixRepl {
             session: this.session,
             renderMarkdown: this.config.ui.renderMarkdown,
             showReasoning: this.config.generation.showReasoning,
+            showDateTime: this.config.ui.showDateTime,
             apiKeyMissing: !resolveEffectiveApiKey(this.config),
             completions: this.allCompletions,
             inputHistory: this.inputHistory,
@@ -188,6 +192,8 @@ export class PixRepl {
         await this.loadInputHistory()
         const hasConfig = await configExists(this.paths)
         this.config = await loadConfig(this.paths)
+        setMonochrome(this.config.ui.monochrome)
+        setDateFormat(this.config.ui.dateFormat)
 
         if (!hasConfig && !process.env.OPENROUTER_API_KEY?.trim()) {
             const setup = await runFirstRunSetup({
@@ -245,6 +251,7 @@ export class PixRepl {
             session: this.session,
             renderMarkdown: this.config.ui.renderMarkdown,
             showReasoning: this.config.generation.showReasoning,
+            showDateTime: this.config.ui.showDateTime,
             apiKeyMissing: !resolveEffectiveApiKey(this.config),
             completions: this.allCompletions,
             inputHistory: this.inputHistory,
@@ -320,6 +327,8 @@ export class PixRepl {
                 })
                 this.config = res.config
                 this.modelsCache = res.models
+                setMonochrome(this.config.ui.monochrome)
+                setDateFormat(this.config.ui.dateFormat)
                 if (this.config.openrouter.model !== prevModel) {
                     this.modelOverride = undefined
                     this.store.updateSessionModel(this.session.id, this.activeModel)
@@ -512,7 +521,8 @@ export class PixRepl {
                 const msgCount = this.store.getMessages(this.session.id).length
                 const lines = [
                     `Session: ${this.session.title}`,
-                    `Model:   ${this.activeModel} (${msgCount} msgs, updated ${formatRelativeTime(this.session.updatedAt)})`,
+                    `Created: ${formatDateTime(this.session.createdAt)} · Updated: ${formatDateTime(this.session.updatedAt)} (${formatRelativeTime(this.session.updatedAt)})`,
+                    `Model:   ${this.activeModel} (${msgCount} msgs)`,
                     `Tokens:  ${this.session.totalPromptTokens.toLocaleString()} prompt / ${this.session.totalCompletionTokens.toLocaleString()} completion`,
                     `Cost:    ${formatUsd(this.session.totalCostUsd) || "$0.00"}`,
                 ]
@@ -645,7 +655,7 @@ export class PixRepl {
         })
         this.session = this.store.getSession(this.session.id) ?? this.session
         this.syncTuiState()
-        this.tui.addUserEntry(rawInput, resolved.attachments, shortcutHint)
+        this.tui.addUserEntry(rawInput, resolved.attachments, shortcutHint, userMessage.createdAt)
 
         const history = this.store.getMessages(this.session.id)
         const ok = await this.runAssistantCompletion(history)

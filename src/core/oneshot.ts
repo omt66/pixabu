@@ -8,7 +8,7 @@ import {
 import { buildSystemMessages, runChatCompletion } from "../openrouter/client"
 import { loadModelsCatalog } from "../openrouter/models"
 import { StreamingMarkdownRenderer } from "../ui/markdown"
-import { formatDuration, formatUsd, theme } from "../ui/theme"
+import { formatDuration, formatUsd, setDateFormat, setMonochrome, theme } from "../ui/theme"
 import { resolveAttachments } from "./attachments"
 import { expandShortcut } from "./commands"
 
@@ -25,6 +25,8 @@ export interface OneShotOptions {
 export async function runOneShot(options: OneShotOptions): Promise<number> {
     const paths = options.paths ?? getPixPaths()
     const config = await loadConfig(paths)
+    setMonochrome(config.ui.monochrome)
+    setDateFormat(config.ui.dateFormat)
     const apiKey = resolveEffectiveApiKey(config)
     if (!apiKey) {
         console.error(

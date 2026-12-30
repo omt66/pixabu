@@ -4,7 +4,7 @@ import { shortModelName } from "../openrouter/models"
 import type { ChatSessionSummary, SessionStore } from "../storage/sessions"
 import { runPicker } from "./picker"
 import { promptConfirm, promptText } from "./terminal"
-import { formatRelativeTime, formatUsd, padPlain, theme, truncatePlain } from "./theme"
+import { formatDateTime, formatRelativeTime, formatUsd, padPlain, theme, truncatePlain } from "./theme"
 
 export type ChatPickerOutcome =
     | { action: "resume"; session: ChatSessionSummary }
@@ -80,9 +80,11 @@ export async function runChatPicker(options: ChatPickerOptions): Promise<ChatPic
                     ? truncatePlain(session.lastMessagePreview, width - 10)
                     : "(empty chat)"
                 const tokens = `${session.totalPromptTokens.toLocaleString()} in / ${session.totalCompletionTokens.toLocaleString()} out`
+                const created = formatDateTime(session.createdAt)
+                const updated = formatDateTime(session.updatedAt)
                 return [
                     `${theme.muted("Preview:")} ${preview}`,
-                    `${theme.muted(`Model: ${session.model} · Tokens: ${tokens} · ID: ${session.id}`)}`,
+                    `${theme.muted(`Model: ${session.model} · Tokens: ${tokens} · Created: ${created} · Updated: ${updated}`)}`,
                 ]
             },
             helpLine:

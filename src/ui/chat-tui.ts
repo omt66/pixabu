@@ -6,6 +6,8 @@ import { fullScreen, type CursorPosition } from "./screen"
 import { parseKeyChunk, type KeyEvent } from "./terminal"
 import {
     formatDuration,
+    formatHeaderDateTime,
+    formatMessageTimestamp,
     formatUsd,
     getTerminalSize,
     padAnsi,
@@ -18,6 +20,7 @@ export type TranscriptEntry =
     | {
           kind: "user"
           text: string
+          createdAt: number
           attachments?: AttachmentMeta[]
           shortcutHint?: string
       }
@@ -26,6 +29,7 @@ export type TranscriptEntry =
           model: string
           reasoning: string
           content: string
+          createdAt: number
           meta?: string
           streaming?: boolean
           cancelled?: boolean
@@ -45,6 +49,7 @@ export interface ChatTuiState {
     session: ChatSession
     renderMarkdown: boolean
     showReasoning: boolean
+    showDateTime: boolean
     apiKeyMissing: boolean
     completions: string[]
     inputHistory: string[]
@@ -117,6 +122,7 @@ export class ChatTui {
                 this.entries.push({
                     kind: "user",
                     text: msg.displayContent || msg.content,
+                    createdAt: msg.createdAt,
                     attachments: msg.attachments,
                 })
             } else if (msg.role === "assistant") {
@@ -133,16 +139,37 @@ export class ChatTui {
                     model: msg.model || this.state.model,
                     reasoning: msg.reasoning || "",
                     content: msg.content,
+                    createdAt: msg.createdAt,
                     meta: parts.join(" · "),
                 })
             }
         }
         this.scrollFromBottom = 0
+        if (messages.length === 0) {
+            fullScreen.clear()
+        }
         this.render()
     }
 
-    addUserEntry(text: string, attachments?: AttachmentMeta[], shortcutHint?: string): void {
-        this.entries.push({ kind: "user", text, attachments, shortcutHint })
+    resetForNewChat(): void {
+        this.entries = []
+        this.scrollFromBottom = 0
+        this.statusMessage = ""
+        this.input = ""
+        this.cursorPos = 0
+        this.historyIdx = -1
+        this.historyDraft = ""
+        fullScreen.clear()
+        this.render()
+    }
+
+    addUserEntry(
+        text: string,
+        attachments?: AttachmentMeta[],
+        shortcutHint?: string,
+        createdAt: number = Date.now(),
+    ): void {
+        this.entries.push({ kind: "user", text, createdAt, attachments, shortcutHint })
         this.scrollFromBottom = 0
         this.render()
     }
@@ -159,6 +186,7 @@ export class ChatTui {
             model,
             reasoning: "",
             content: "",
+            createdAt: Date.now(),
             streaming: true,
         })
         this.streamingActive = true
@@ -551,13 +579,21 @@ export class ChatTui {
 
     private buildTranscriptLines(contentWidth: number): string[] {
         if (this.entries.length === 0) {
-            return this.buildEmptyStateLines(contentWidth)
+            if (this.state.apiKeyMissing) {
+                return [
+                    `  ${theme.warn("! No OpenRouter API key set. Press Ctrl+G (or /settings) to configure.")}`,
+                ]
+            }
+            return []
         }
 
         const lines: string[] = []
         for (const entry of this.entries) {
             if (entry.kind === "user") {
-                lines.push("")
+                if (lines.length > 0) lines.push("")
+                const stamp = this.state.showDateTime
+                    ? theme.muted(` · ${formatMessageTimestamp(entry.createdAt)}`)
+                    : ""
                 const attachChips =
                     entry.attachments && entry.attachments.length > 0
                         ? "  " +
@@ -565,7 +601,7 @@ export class ChatTui {
                               .map((a) => theme.accent(`[📎 ${a.label} · ${a.lines}L]`))
                               .join(" ")
                         : ""
-                lines.push(`${theme.user("You")}${attachChips}`)
+                lines.push(`${theme.user("You")}${stamp}${attachChips}`)
                 if (entry.shortcutHint) {
                     lines.push(theme.muted(`  ↳ ${truncatePlain(entry.shortcutHint, contentWidth - 4)}`))
                 }
@@ -573,9 +609,12 @@ export class ChatTui {
                     lines.push(`  ${wrapped}`)
                 }
             } else if (entry.kind === "assistant") {
-                lines.push("")
+                if (lines.length > 0) lines.push("")
+                const stamp = this.state.showDateTime
+                    ? theme.muted(` · ${formatMessageTimestamp(entry.createdAt)}`)
+                    : ""
                 const tag = entry.streaming ? theme.muted(" · streaming") : ""
-                lines.push(`${theme.assistant(`AI (${shortModelName(entry.model)})`)}${tag}`)
+                lines.push(`${theme.assistant(`AI (${shortModelName(entry.model)})`)}${stamp}${tag}`)
 
                 if (entry.reasoning && this.state.showReasoning) {
                     lines.push(theme.muted("  ── reasoning ──"))
@@ -602,7 +641,7 @@ export class ChatTui {
                     lines.push(`  ${theme.muted(entry.meta)}`)
                 }
             } else if (entry.kind === "system") {
-                lines.push("")
+                if (lines.length > 0) lines.push("")
                 const styleFn =
                     entry.tone === "error"
                         ? theme.error
@@ -620,45 +659,6 @@ export class ChatTui {
         return lines
     }
 
-    private buildEmptyStateLines(contentWidth: number): string[] {
-        const lines: string[] = [
-            "",
-            `  ${theme.brand(`PixAI v${pkg.version}`)}  ${theme.muted("— Full-Screen OpenRouter Terminal Chat")}`,
-            "",
-            `  ${theme.muted("Active model:")}  ${theme.accent(this.state.model)}`,
-            `  ${theme.muted("Current chat:")}  ${theme.bold(this.state.session.title)}`,
-            "",
-        ]
-
-        if (this.state.apiKeyMissing) {
-            lines.push(
-                `  ${theme.warn("! No OpenRouter API key set. Press Ctrl+G (or /settings) to configure.")}`,
-            )
-            lines.push("")
-        }
-
-        const tips = [
-            [`Ctrl+K  or  /model`, "Browse live OpenRouter models (fuzzy search, pricing, ★ favorites)"],
-            [`Ctrl+G  or  /settings`, "API key, temperature, max tokens, reasoning, shortcuts, UI toggles"],
-            [`Ctrl+O  or  /chats`, "Browse, search, resume, rename, pin, export, or delete saved chats"],
-            [`Ctrl+N  or  /new`, "Start a brand-new chat (previous chat stays saved in SQLite)"],
-            [`@file  or  @clipboard`, "Attach local files or clipboard contents inline in any prompt"],
-            [`/t, /w, /ts, /lin ...`, "Use customizable prompt shortcuts (type /shortcuts or /? for all)"],
-        ]
-
-        for (const [cmd, desc] of tips) {
-            const left = theme.accent(cmd.padEnd(24))
-            const wrappedDesc = wrapAnsiText(desc, Math.max(20, contentWidth - 28))
-            lines.push(`  ${left}${theme.muted(wrappedDesc[0] ?? "")}`)
-            for (let i = 1; i < wrappedDesc.length; i++) {
-                lines.push(`  ${" ".repeat(24)}${theme.muted(wrappedDesc[i])}`)
-            }
-        }
-
-        lines.push("")
-        return lines
-    }
-
     private buildComposerLines(columns: number): {
         lines: string[]
         cursorRowOffset: number
@@ -671,8 +671,8 @@ export class ChatTui {
 
         if (this.input.length === 0) {
             const placeholder = this.streamingActive
-                ? theme.muted("Generating... press Esc or Ctrl+C to cancel (PgUp/PgDn to scroll)")
-                : theme.muted("Ask anything, type / for commands, or @file to attach...")
+                ? theme.italic("Generating... press Esc or Ctrl+C to cancel (PgUp/PgDn to scroll)")
+                : theme.italic("Ask anything, type / for commands, or @file to attach...")
             return {
                 lines: [` ${theme.accent("›")} ${placeholder}`],
                 cursorRowOffset: 0,
@@ -784,8 +784,11 @@ export class ChatTui {
         // 3. Top Header Bar (full width)
         const msgCount = this.entries.filter((e) => e.kind === "user" || e.kind === "assistant").length
         const costStr = formatUsd(this.state.session.totalCostUsd) || "$0.00"
-        const rightHeader = ` ${costStr} · ${msgCount} msg${msgCount === 1 ? "" : "s"}  `
-        const titleBudget = Math.max(12, columns - rightHeader.length - 36)
+        const chatDatePrefix = this.state.showDateTime
+            ? `${formatHeaderDateTime(this.state.session.updatedAt)}  │  `
+            : ""
+        const rightHeader = ` ${chatDatePrefix}${costStr} · ${msgCount} msg${msgCount === 1 ? "" : "s"}  `
+        const titleBudget = Math.max(10, columns - rightHeader.length - 36)
         const leftHeader = `  PixAI v${pkg.version}  │  ${shortModelName(this.state.model)}  │  ${truncatePlain(this.state.session.title, titleBudget)}`
         const headerGap = Math.max(1, columns - leftHeader.length - rightHeader.length)
         const headerLine = theme.headerBar(
