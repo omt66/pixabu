@@ -3,8 +3,80 @@ import { PIXIE_GRIDS } from "./mascot-data"
 import { isMonochrome, padAnsi, theme, truncatePlain, visibleLength } from "./theme"
 
 export type MascotSize = "xlarge" | "large" | "full" | "compact"
+export type MascotColorMode = "truecolor" | "ansi256" | "mono"
 
 type Rgb = readonly [number, number, number]
+
+const ANSI_CUBE_LEVELS = [0, 95, 135, 175, 215, 255] as const
+
+function nearestCubeIndex(v: number): number {
+    if (v < 48) return 0
+    if (v < 115) return 1
+    if (v < 155) return 2
+    if (v < 195) return 3
+    if (v < 235) return 4
+    return 5
+}
+
+/**
+ * Maps an RGB tuple to the closest xterm-256 palette index (16–255),
+ * comparing the 6x6x6 color cube and 24-step grayscale ramp by Euclidean distance.
+ */
+export function rgbToAnsi256(rgb: Rgb): number {
+    const [r, g, b] = rgb
+    const ri = nearestCubeIndex(r)
+    const gi = nearestCubeIndex(g)
+    const bi = nearestCubeIndex(b)
+    const cr = ANSI_CUBE_LEVELS[ri]
+    const cg = ANSI_CUBE_LEVELS[gi]
+    const cb = ANSI_CUBE_LEVELS[bi]
+    const cubeDist = (r - cr) ** 2 + (g - cg) ** 2 + (b - cb) ** 2
+
+    const avg = (r + g + b) / 3
+    const grayIdx = Math.max(0, Math.min(23, Math.round((avg - 8) / 10)))
+    const gv = 8 + grayIdx * 10
+    const grayDist = (r - gv) ** 2 + (g - gv) ** 2 + (b - gv) ** 2
+
+    if (grayDist < cubeDist) {
+        return 232 + grayIdx
+    }
+    return 16 + 36 * ri + 6 * gi + bi
+}
+
+/**
+ * Detects the best color mode supported by the current terminal.
+ * macOS Terminal.app (Apple_Terminal) does not support 24-bit TrueColor,
+ * so it falls back to xterm-256 colors instead of emitting ignored 38;2 codes.
+ */
+export function detectMascotColorMode(env: NodeJS.ProcessEnv = process.env): MascotColorMode {
+    if (isMonochrome() || env.NO_COLOR !== undefined) return "mono"
+
+    const term = (env.TERM ?? "").toLowerCase()
+    if (term === "dumb") return "mono"
+
+    const termProgram = env.TERM_PROGRAM ?? ""
+    if (termProgram === "Apple_Terminal") return "ansi256"
+
+    const colorterm = (env.COLORTERM ?? "").toLowerCase()
+    if (colorterm === "truecolor" || colorterm === "24bit") return "truecolor"
+
+    if (
+        env.WT_SESSION ||
+        /^(iTerm\.app|WezTerm|vscode|ghostty|Hyper|WarpTerminal|Alacritty|rio|Tabby|zed)$/i.test(
+            termProgram,
+        ) ||
+        /(direct|kitty|alacritty|wezterm|ghostty)/i.test(term)
+    ) {
+        return "truecolor"
+    }
+
+    if (term.includes("256color")) return "ansi256"
+    if (term && !term.includes("color") && !term.includes("xterm") && !term.includes("ansi")) {
+        return "mono"
+    }
+
+    return "truecolor"
+}
 
 export const MASCOT_DIMENSIONS: Record<MascotSize, { width: number; rows: number }> = {
     xlarge: { width: PIXIE_GRIDS.xlarge.width, rows: PIXIE_GRIDS.xlarge.height / 2 },
@@ -57,18 +129,30 @@ function monoCellChar(top: Rgb | null, bot: Rgb | null): string {
 
 /**
  * Renders Pixie's head portrait (clean high-resolution cutout from assets/pixie.png) as terminal art:
- * - Color mode: truecolor ANSI half-block pixels (▀ / ▄) floating cleanly on any terminal background.
+ * - TrueColor mode: 24-bit ANSI half-block pixels (▀ / ▄) floating cleanly on any terminal background.
+ * - 256-color mode: xterm-256 ANSI half-block pixels (for terminals without TrueColor like macOS Terminal.app).
  * - Monochrome mode: pure Unicode shade art (░▒▓█▀▄) with zero ANSI color codes.
  */
 export function renderMascot(
     size: MascotSize = "full",
-    opts: { monochrome?: boolean } = {},
+    opts: { monochrome?: boolean; colorMode?: MascotColorMode } = {},
 ): string[] {
     const grid = PIXIE_GRIDS[size]
-    const mono = shouldUseMonochrome(opts.monochrome)
+    let mode: MascotColorMode
+    if (opts.monochrome === true) {
+        mode = "mono"
+    } else if (opts.colorMode) {
+        mode = opts.colorMode
+    } else if (shouldUseMonochrome(opts.monochrome)) {
+        mode = "mono"
+    } else {
+        const detected = detectMascotColorMode()
+        mode = detected === "mono" && opts.monochrome === false ? "ansi256" : detected
+    }
+
     const lines: string[] = []
 
-    if (mono) {
+    if (mode === "mono") {
         for (let y = 0; y < grid.height; y += 2) {
             const topRow = grid.rows[y]
             const botRow = grid.rows[y + 1]
@@ -80,6 +164,12 @@ export function renderMascot(
         }
         return lines
     }
+
+    const use256 = mode === "ansi256"
+    const colorKey = (rgb: Rgb): string =>
+        use256 ? String(rgbToAnsi256(rgb)) : `${rgb[0]};${rgb[1]};${rgb[2]}`
+    const fgEscape = (key: string): string => (use256 ? `\x1b[38;5;${key}m` : `\x1b[38;2;${key}m`)
+    const bgEscape = (key: string): string => (use256 ? `\x1b[48;5;${key}m` : `\x1b[48;2;${key}m`)
 
     for (let y = 0; y < grid.height; y += 2) {
         const topRow = grid.rows[y]
@@ -103,13 +193,13 @@ export function renderMascot(
             }
 
             if (top && !bot) {
-                const fg = `${top[0]};${top[1]};${top[2]}`
+                const fg = colorKey(top)
                 if (curBg !== "") {
                     line += "\x1b[49m"
                     curBg = ""
                 }
                 if (curFg !== fg) {
-                    line += `\x1b[38;2;${fg}m`
+                    line += fgEscape(fg)
                     curFg = fg
                 }
                 line += "▀"
@@ -117,13 +207,13 @@ export function renderMascot(
             }
 
             if (!top && bot) {
-                const fg = `${bot[0]};${bot[1]};${bot[2]}`
+                const fg = colorKey(bot)
                 if (curBg !== "") {
                     line += "\x1b[49m"
                     curBg = ""
                 }
                 if (curFg !== fg) {
-                    line += `\x1b[38;2;${fg}m`
+                    line += fgEscape(fg)
                     curFg = fg
                 }
                 line += "▄"
@@ -131,14 +221,14 @@ export function renderMascot(
             }
 
             // Both top and bottom pixels are opaque: fg = top, bg = bottom with '▀'
-            const fg = `${top![0]};${top![1]};${top![2]}`
-            const bg = `${bot![0]};${bot![1]};${bot![2]}`
+            const fg = colorKey(top!)
+            const bg = colorKey(bot!)
             if (curFg !== fg) {
-                line += `\x1b[38;2;${fg}m`
+                line += fgEscape(fg)
                 curFg = fg
             }
             if (curBg !== bg) {
-                line += `\x1b[48;2;${bg}m`
+                line += bgEscape(bg)
                 curBg = bg
             }
             line += "▀"

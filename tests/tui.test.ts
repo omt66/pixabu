@@ -5,8 +5,10 @@ import {
     buildCliHelpBanner,
     buildFirstRunWelcomeBody,
     buildWelcomeScreen,
+    detectMascotColorMode,
     MASCOT_DIMENSIONS,
     renderMascot,
+    rgbToAnsi256,
 } from "../src/ui/mascot"
 import { layoutMultilineText } from "../src/ui/multiline-editor"
 import {
@@ -185,15 +187,45 @@ describe("full-screen TUI utilities", () => {
         expect(layout.cursorVisualCol).toBe(6)
     })
 
-    test("renders Pixie mascot with exact dimensions, responsive welcome layouts, and clean monochrome fallback", () => {
+    test("renders Pixie mascot with exact dimensions, truecolor/256-color fallback, responsive welcome layouts, and clean monochrome fallback", () => {
         for (const size of ["xlarge", "large", "full", "compact"] as const) {
-            const colorLines = renderMascot(size, { monochrome: false })
-            expect(colorLines).toHaveLength(MASCOT_DIMENSIONS[size].rows)
-            for (const line of colorLines) {
+            const truecolorLines = renderMascot(size, { colorMode: "truecolor" })
+            expect(truecolorLines).toHaveLength(MASCOT_DIMENSIONS[size].rows)
+            for (const line of truecolorLines) {
                 expect(visibleLength(line)).toBe(MASCOT_DIMENSIONS[size].width)
                 expect(line).toContain("\x1b[38;2;")
             }
+
+            const ansi256Lines = renderMascot(size, { colorMode: "ansi256" })
+            expect(ansi256Lines).toHaveLength(MASCOT_DIMENSIONS[size].rows)
+            for (const line of ansi256Lines) {
+                expect(visibleLength(line)).toBe(MASCOT_DIMENSIONS[size].width)
+                expect(line).toContain("\x1b[38;5;")
+                expect(line).not.toContain("\x1b[38;2;")
+                expect(line).not.toContain("\x1b[48;2;")
+            }
         }
+
+        // Terminal color capability detection
+        expect(
+            detectMascotColorMode({ TERM_PROGRAM: "Apple_Terminal", TERM: "xterm-256color" }),
+        ).toBe("ansi256")
+        expect(detectMascotColorMode({ TERM: "xterm-256color" })).toBe("ansi256")
+        expect(
+            detectMascotColorMode({ COLORTERM: "truecolor", TERM: "xterm-256color" }),
+        ).toBe("truecolor")
+        expect(detectMascotColorMode({ TERM_PROGRAM: "iTerm.app", TERM: "xterm-256color" })).toBe(
+            "truecolor",
+        )
+        expect(detectMascotColorMode({ WT_SESSION: "1" })).toBe("truecolor")
+        expect(detectMascotColorMode({ NO_COLOR: "1", COLORTERM: "truecolor" })).toBe("mono")
+        expect(detectMascotColorMode({ TERM: "dumb" })).toBe("mono")
+
+        // RGB to xterm-256 mapping (cube & grayscale)
+        expect(rgbToAnsi256([0, 0, 0])).toBe(16)
+        expect(rgbToAnsi256([255, 255, 255])).toBe(231)
+        expect(rgbToAnsi256([255, 0, 0])).toBe(196)
+        expect(rgbToAnsi256([128, 128, 128])).toBe(244)
 
         // Monochrome mode emits zero ANSI escape sequences
         const ansiRegex = /\x1b\[[0-9;]*[a-zA-Z]/
