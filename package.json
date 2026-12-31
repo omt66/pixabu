@@ -1,6 +1,6 @@
 {
   "name": "pixabu",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Fast, streaming terminal AI chat CLI with live model picker, settings, and persistent sessions.",
   "author": "omt66",
   "license": "MIT",
