@@ -1,16 +1,16 @@
 {
-  "name": "pixieai",
+  "name": "pixabu",
   "version": "1.0.1",
   "description": "Fast, streaming terminal AI chat CLI with live model picker, settings, and persistent sessions.",
   "author": "omt66",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/omt66/pixieai.git"
+    "url": "git+https://github.com/omt66/pixabu.git"
   },
-  "homepage": "https://github.com/omt66/pixieai#readme",
+  "homepage": "https://github.com/omt66/pixabu#readme",
   "bugs": {
-    "url": "https://github.com/omt66/pixieai/issues"
+    "url": "https://github.com/omt66/pixabu/issues"
   },
   "type": "module",
   "module": "src/index.ts",

@@ -156,7 +156,7 @@ export async function runChatCompletion(options: CompletionRequestOptions): Prom
     const headers: Record<string, string> = {
         "Content-Type": "application/json",
         Authorization: `Bearer ${options.apiKey.trim()}`,
-        "HTTP-Referer": options.siteUrl || "https://github.com/omt66/pixieai",
+        "HTTP-Referer": options.siteUrl || "https://github.com/omt66/pixabu",
         "X-Title": options.appName || "Pixie",
     }
 

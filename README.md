@@ -24,7 +24,7 @@
 Requires [Bun](https://bun.sh) `>= 1.2.0`:
 
 ```bash
-bun i -g pixieai
+bun i -g pixabu
 ```
 
 Then run from anywhere:
@@ -36,7 +36,7 @@ pixieai
 Or try it without installing:
 
 ```bash
-bunx pixieai
+bunx pixabu
 ```
 
 ### Run from Source
