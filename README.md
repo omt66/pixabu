@@ -15,9 +15,31 @@
 - **Interactive Settings (`Ctrl+G` / `/settings`)**: Configure your OpenRouter API key (with live `/api/v1/key` verification and credit balance check), model, temperature, max tokens, top-p, reasoning effort, system prompt, customizable `/shortcuts`, and UI toggles. Automatically detects and offers to import legacy `~/.config/pikaai/pikaai.config` keys on first run.
 - **Persistent Chat Sessions (`Ctrl+N` / `/new`, `Ctrl+O` / `/chats`)**: Backed by built-in `bun:sqlite` (`~/.config/pixie/pixie.db`). Start new chats, search & resume past chats, rename, pin, delete, undo, retry with another model, or export to Markdown.
 - **Streaming Markdown & Cancel**: Streams tokens in real time with terminal Markdown & code syntax highlighting, optional reasoning display, per-turn token/cost footer, live scrolling while generating, and instant `Esc`/`Ctrl+C` cancellation.
-- **Context & Piping**: Attach local files (`@src/app.ts`) or clipboard (`@clipboard`) inside any prompt, copy replies or code blocks (`/copy`, `/copy code`), and use one-shot or piped stdin mode (`cat error.log | pixie "what failed?"`).
+- **Context & Piping**: Attach local files (`@src/app.ts`) or clipboard (`@clipboard`) inside any prompt, copy replies or code blocks (`/copy`, `/copy code`), and use one-shot or piped stdin mode (`cat error.log | pixieai "what failed?"`).
 
 ## Quick Start
+
+### Install Globally (Recommended)
+
+Requires [Bun](https://bun.sh) `>= 1.2.0`:
+
+```bash
+bun i -g pixieai
+```
+
+Then run from anywhere:
+
+```bash
+pixieai
+```
+
+Or try it without installing:
+
+```bash
+bunx pixieai
+```
+
+### Run from Source
 
 ```bash
 bun install
@@ -28,27 +50,27 @@ bun start
 
 ```bash
 bun run build
-./pixie
+./pixieai
 ```
 
 ## CLI Usage
 
 ```bash
 # Start full-screen interactive app (resumes latest chat)
-pixie
+pixieai
 
 # Start a fresh chat or jump straight to pickers
-pixie --new
-pixie --chats
-pixie --models
-pixie --settings
+pixieai --new
+pixieai --chats
+pixieai --models
+pixieai --settings
 
 # One-shot & piped mode (runs inline without full-screen mode)
-pixie "explain Bun's SQLite API"
-pixie /t "Good morning, how are you?"
-pixie -m openai/gpt-4o-mini "summarize SOLID principles"
-cat error.log | pixie "what is the root cause?"
-pixie --raw "output only a valid JSON array of 3 colors"
+pixieai "explain Bun's SQLite API"
+pixieai /t "Good morning, how are you?"
+pixieai -m openai/gpt-4o-mini "summarize SOLID principles"
+cat error.log | pixieai "what is the root cause?"
+pixieai --raw "output only a valid JSON array of 3 colors"
 ```
 
 ## Hotkeys & Slash Commands

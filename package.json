@@ -1,5 +1,5 @@
 {
-  "name": "pixie",
+  "name": "pixieai",
   "version": "1.0.0",
   "description": "Fast, streaming terminal AI chat CLI with live model picker, settings, and persistent sessions.",
   "author": "omt66",
@@ -7,7 +7,7 @@
   "type": "module",
   "module": "src/index.ts",
   "bin": {
-    "pixie": "src/index.ts"
+    "pixieai": "src/index.ts"
   },
   "files": [
     "src",
@@ -33,7 +33,7 @@
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun run --watch src/index.ts",
-    "build": "bun build src/index.ts --compile --windows-icon=assets/pixie.ico --windows-title=Pixie --outfile pixie",
+    "build": "bun build src/index.ts --compile --windows-icon=assets/pixie.ico --windows-title=Pixie --outfile pixieai",
     "typecheck": "bunx tsc --noEmit",
     "test": "bun test",
     "prepublishOnly": "bun run typecheck && bun test",

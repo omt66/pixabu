@@ -4,6 +4,8 @@ node_modules/
 # Compiled binaries
 pixie
 pixie.exe
+pixieai
+pixieai.exe
 *.exe
 
 # Logs & temporary files

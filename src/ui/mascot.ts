@@ -361,9 +361,9 @@ export function buildCliHelpBanner(
         theme.muted("Fast, full-screen terminal AI chat CLI"),
         theme.muted("Your friendly terminal AI companion"),
         "",
-        `${theme.accent("Interactive:")}  pixie`,
-        `${theme.accent("One-shot:")}     pixie "your prompt"`,
-        `${theme.accent("Piped:")}        cat app.log | pixie "explain"`,
+        `${theme.accent("Interactive:")}  pixieai`,
+        `${theme.accent("One-shot:")}     pixieai "your prompt"`,
+        `${theme.accent("Piped:")}        cat app.log | pixieai "explain"`,
     ]
 
     return composeMascotBanner(art, info, { gap: 3, indent: 1 })
