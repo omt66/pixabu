@@ -1,6 +1,6 @@
 {
   "name": "pixabu",
-  "version": "1.0.1",
+  "version": "1.0.3",
   "description": "Fast, streaming terminal AI chat CLI with live model picker, settings, and persistent sessions.",
   "author": "omt66",
   "license": "MIT",
@@ -15,7 +15,7 @@
   "type": "module",
   "module": "src/index.ts",
   "bin": {
-    "pixieai": "src/index.ts"
+    "pixabu": "src/index.ts"
   },
   "files": [
     "src",
@@ -41,7 +41,7 @@
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun run --watch src/index.ts",
-    "build": "bun build src/index.ts --compile --windows-icon=assets/pixie.ico --windows-title=Pixie --outfile pixieai",
+    "build": "bun build src/index.ts --compile --windows-icon=assets/pixie.ico --windows-title=Pixie --outfile pixabu",
     "typecheck": "bunx tsc --noEmit",
     "test": "bun test",
     "prepublishOnly": "bun run typecheck && bun test",

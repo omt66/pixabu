@@ -83,9 +83,9 @@ function printCliHelp(): void {
     }
     console.log("")
     console.log(theme.bold("Usage:"))
-    console.log("  pixieai                          Start interactive chat (resumes latest session)")
-    console.log('  pixieai "your prompt"            Run a one-shot prompt and exit')
-    console.log('  cat app.log | pixieai "explain"  Pipe stdin context into a prompt')
+    console.log("  pixabu                          Start interactive chat (resumes latest session)")
+    console.log('  pixabu "your prompt"            Run a one-shot prompt and exit')
+    console.log('  cat app.log | pixabu "explain"  Pipe stdin context into a prompt')
     console.log("")
     console.log(theme.bold("Options:"))
     console.log("  -m, --model <id>     Override OpenRouter model for this run")
@@ -123,7 +123,7 @@ async function main(): Promise<void> {
     }
 
     if (args.showVersion) {
-        console.log(`pixieai v${pkg.version} (Bun ${Bun.version})`)
+        console.log(`pixabu v${pkg.version} (Bun ${Bun.version})`)
         return
     }
 
