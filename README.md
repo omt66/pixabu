@@ -1,6 +1,6 @@
 # PixAI
 
-A fast, full-screen **OpenRouter** terminal AI chat app built with **Bun + TypeScript** — the modernized successor to `pikaai`.
+A fast, full-screen terminal AI chat app built with **Bun + TypeScript** — the modernized successor to `pikaai`.
 
 ## Highlights
 

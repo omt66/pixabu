@@ -1,7 +1,7 @@
 {
   "name": "pixai",
   "version": "1.0.0",
-  "description": "Fast, streaming OpenRouter terminal AI chat CLI with live model picker, settings, and persistent sessions.",
+  "description": "Fast, streaming terminal AI chat CLI with live model picker, settings, and persistent sessions.",
   "author": "omt66",
   "license": "MIT",
   "type": "module",
