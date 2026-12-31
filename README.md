@@ -2,7 +2,7 @@
   <img src="assets/pixie.png" alt="Pixie Mascot" width="220" />
 </p>
 
-<h1 align="center">Pixie</h1>
+<h1 align="center">Pixie AI</h1>
 
 <p align="center">
   A fast, full-screen terminal AI chat app built with <strong>Bun + TypeScript</strong> — the modernized successor to <code>pikaai</code>.
