@@ -7,14 +7,37 @@
   "type": "module",
   "module": "src/index.ts",
   "bin": {
-    "pixai": "./src/index.ts"
+    "pixai": "src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "keywords": [
+    "cli",
+    "ai",
+    "chat",
+    "openrouter",
+    "terminal",
+    "tui",
+    "llm",
+    "bun"
+  ],
+  "engines": {
+    "bun": ">=1.2.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun run --watch src/index.ts",
     "build": "bun build src/index.ts --compile --outfile pixai",
     "typecheck": "bunx tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "prepublishOnly": "bun run typecheck && bun test",
+    "publish:dry": "npm publish --dry-run",
+    "publish:npm": "npm publish --access public"
   },
   "dependencies": {
     "picocolors": "^1.1.1"
