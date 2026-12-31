@@ -125,6 +125,7 @@ export class PixRepl {
             renderMarkdown: this.config.ui.renderMarkdown,
             showReasoning: this.config.generation.showReasoning,
             showDateTime: this.config.ui.showDateTime,
+            showUsage: this.config.ui.showUsage,
             apiKeyMissing: !resolveEffectiveApiKey(this.config),
             completions: this.allCompletions,
             inputHistory: this.inputHistory,
@@ -253,6 +254,7 @@ export class PixRepl {
             renderMarkdown: this.config.ui.renderMarkdown,
             showReasoning: this.config.generation.showReasoning,
             showDateTime: this.config.ui.showDateTime,
+            showUsage: this.config.ui.showUsage,
             apiKeyMissing: !resolveEffectiveApiKey(this.config),
             completions: this.allCompletions,
             inputHistory: this.inputHistory,
@@ -757,23 +759,21 @@ export class PixRepl {
             this.session = this.store.getSession(this.session.id) ?? this.session
             this.syncTuiState()
 
-            let meta: string | undefined
-            if (this.config.ui.showUsage) {
-                const parts: string[] = [shortModelName(result.model || model)]
-                if (result.usage.promptTokens > 0 || result.usage.completionTokens > 0) {
-                    parts.push(
-                        `${result.usage.promptTokens.toLocaleString()} in / ${result.usage.completionTokens.toLocaleString()} out`,
-                    )
-                }
-                if (typeof result.usage.costUsd === "number") {
-                    const est = result.usage.costEstimated ? "~" : ""
-                    parts.push(`${est}${formatUsd(result.usage.costUsd)}`)
-                }
-                parts.push(formatDuration(result.elapsedMs))
-                meta = parts.join(" · ")
+            const usageParts: string[] = []
+            if (result.usage.promptTokens > 0 || result.usage.completionTokens > 0) {
+                usageParts.push(
+                    `${result.usage.promptTokens.toLocaleString()} in / ${result.usage.completionTokens.toLocaleString()} out`,
+                )
             }
+            if (typeof result.usage.costUsd === "number") {
+                const est = result.usage.costEstimated ? "~" : ""
+                usageParts.push(`${est}${formatUsd(result.usage.costUsd)}`)
+            }
+            usageParts.push(formatDuration(result.elapsedMs))
+            const meta = usageParts.join(" · ")
 
             this.tui.finishAssistantEntry(entryIdx, {
+                model: result.model || model,
                 content: result.content || "(empty response)",
                 meta,
                 cancelled: result.cancelled,

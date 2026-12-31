@@ -56,6 +56,7 @@ export interface ChatTuiState {
     renderMarkdown: boolean
     showReasoning: boolean
     showDateTime: boolean
+    showUsage: boolean
     apiKeyMissing: boolean
     completions: string[]
     inputHistory: string[]
@@ -135,7 +136,6 @@ export class ChatTui {
                 })
             } else if (msg.role === "assistant") {
                 const parts: string[] = []
-                if (msg.model) parts.push(shortModelName(msg.model))
                 if (msg.promptTokens > 0 || msg.completionTokens > 0) {
                     parts.push(
                         `${msg.promptTokens.toLocaleString()} in / ${msg.completionTokens.toLocaleString()} out`,
@@ -221,10 +221,11 @@ export class ChatTui {
 
     finishAssistantEntry(
         entryIdx: number,
-        opts: { content?: string; meta?: string; cancelled?: boolean },
+        opts: { model?: string; content?: string; meta?: string; cancelled?: boolean },
     ): void {
         const entry = this.entries[entryIdx]
         if (entry && entry.kind === "assistant") {
+            if (opts.model) entry.model = opts.model
             if (opts.content !== undefined) entry.content = opts.content
             entry.meta = opts.meta
             entry.streaming = false
@@ -828,8 +829,12 @@ export class ChatTui {
                 const stamp = this.state.showDateTime
                     ? theme.muted(` · ${formatMessageTimestamp(entry.createdAt)}`)
                     : ""
+                const usagePart =
+                    this.state.showUsage && entry.meta ? theme.muted(` · ${entry.meta}`) : ""
                 const tag = entry.streaming ? theme.muted(" · streaming") : ""
-                lines.push(`${theme.assistant(`AI (${shortModelName(entry.model)})`)}${stamp}${tag}`)
+                lines.push(
+                    `${theme.assistant(`AI (${shortModelName(entry.model)})`)}${stamp}${usagePart}${tag}`,
+                )
 
                 if (entry.reasoning && this.state.showReasoning) {
                     lines.push(theme.muted("  ── reasoning ──"))
@@ -851,9 +856,6 @@ export class ChatTui {
 
                 if (entry.cancelled) {
                     lines.push(`  ${theme.warn("[cancelled]")}`)
-                }
-                if (entry.meta) {
-                    lines.push(`  ${theme.muted(entry.meta)}`)
                 }
             } else if (entry.kind === "system") {
                 if (lines.length > 0) lines.push("")
