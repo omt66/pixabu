@@ -2,6 +2,7 @@
 import pkg from "../package.json"
 import { runOneShot } from "./core/oneshot"
 import { PixRepl } from "./core/repl"
+import { buildCliHelpBanner } from "./ui/mascot"
 import { theme } from "./ui/theme"
 
 export interface ParsedCliArgs {
@@ -77,11 +78,14 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
 }
 
 function printCliHelp(): void {
-    console.log(`${theme.brand(`PixAI v${pkg.version}`)} — Streaming OpenRouter terminal AI chat CLI\n`)
+    for (const line of buildCliHelpBanner(pkg.version)) {
+        console.log(line)
+    }
+    console.log("")
     console.log(theme.bold("Usage:"))
-    console.log("  pixai                          Start interactive chat (resumes latest session)")
-    console.log('  pixai "your prompt"            Run a one-shot prompt and exit')
-    console.log('  cat app.log | pixai "explain"  Pipe stdin context into a prompt')
+    console.log("  pixie                          Start interactive chat (resumes latest session)")
+    console.log('  pixie "your prompt"            Run a one-shot prompt and exit')
+    console.log('  cat app.log | pixie "explain"  Pipe stdin context into a prompt')
     console.log("")
     console.log(theme.bold("Options:"))
     console.log("  -m, --model <id>     Override OpenRouter model for this run")
@@ -97,8 +101,8 @@ function printCliHelp(): void {
     console.log("")
     console.log(theme.bold("Environment:"))
     console.log("  OPENROUTER_API_KEY   Override saved OpenRouter API key")
-    console.log("  PIXAI_MODEL          Override saved default model")
-    console.log("  PIXAI_CONFIG_DIR     Override config/database directory (~/.config/pixai)")
+    console.log("  PIXIE_MODEL          Override saved default model")
+    console.log("  PIXIE_CONFIG_DIR     Override config/database directory (~/.config/pixie)")
 }
 
 async function readPipedStdin(): Promise<string> {
@@ -119,7 +123,7 @@ async function main(): Promise<void> {
     }
 
     if (args.showVersion) {
-        console.log(`pixai v${pkg.version} (Bun ${Bun.version})`)
+        console.log(`pixie v${pkg.version} (Bun ${Bun.version})`)
         return
     }
 

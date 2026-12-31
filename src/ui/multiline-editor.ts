@@ -213,7 +213,7 @@ export async function promptMultilineText(
         const frame: string[] = []
 
         // Row 1: Header bar
-        const leftHeader = `  PixAI  │  ${title}`
+        const leftHeader = `  Pixie  │  ${title}`
         const rightHeader = `Ln ${layout.logicalLine}, Col ${layout.logicalCol} · ${layout.totalLogicalLines}L · ${value.length} chars  `
         const gap = Math.max(1, columns - leftHeader.length - rightHeader.length)
         frame.push(

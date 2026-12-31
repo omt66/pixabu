@@ -111,7 +111,7 @@ describe("OpenRouter models catalog", () => {
     })
 
     test("caches fetched models and falls back to stale cache on network error", async () => {
-        const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pixai-models-"))
+        const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pixie-models-"))
         tempDirs.push(dir)
         const cacheFile = path.join(dir, "models-cache.json")
 

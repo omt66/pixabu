@@ -126,6 +126,7 @@ export class PixRepl {
             showReasoning: this.config.generation.showReasoning,
             showDateTime: this.config.ui.showDateTime,
             showUsage: this.config.ui.showUsage,
+            showMascot: this.config.ui.showMascot,
             apiKeyMissing: !resolveEffectiveApiKey(this.config),
             completions: this.allCompletions,
             inputHistory: this.inputHistory,
@@ -255,6 +256,7 @@ export class PixRepl {
             showReasoning: this.config.generation.showReasoning,
             showDateTime: this.config.ui.showDateTime,
             showUsage: this.config.ui.showUsage,
+            showMascot: this.config.ui.showMascot,
             apiKeyMissing: !resolveEffectiveApiKey(this.config),
             completions: this.allCompletions,
             inputHistory: this.inputHistory,
@@ -271,7 +273,7 @@ export class PixRepl {
             if (evt.type === "hotkey") {
                 if (evt.action === "exit") {
                     if (this.config.ui.confirmExit) {
-                        const shouldExit = await promptConfirm("Exit PixAI?", true)
+                        const shouldExit = await promptConfirm("Exit Pixie?", true)
                         this.tui.render()
                         if (!shouldExit) continue
                     }
@@ -616,7 +618,7 @@ export class PixRepl {
             }
 
             case "version":
-                this.tui.setStatus(`PixAI v${pkg.version} (Bun ${Bun.version})`, "info")
+                this.tui.setStatus(`Pixie v${pkg.version} (Bun ${Bun.version})`, "info")
                 return true
 
             case "exit":
@@ -626,7 +628,7 @@ export class PixRepl {
 
     private showHelpInTranscript(): void {
         const lines = [
-            `PixAI v${pkg.version} — Commands & Shortcuts`,
+            `Pixie v${pkg.version} — Commands & Shortcuts`,
             "",
             "Models & Settings:",
             "  Ctrl+K  /model [query]    Browse live OpenRouter models (Tab filter, Ctrl+F star, Ctrl+R refresh)",

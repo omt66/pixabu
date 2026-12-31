@@ -18,7 +18,7 @@ import {
 const tempDirs: string[] = []
 
 async function makeTempDir(): Promise<string> {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pixai-cfg-"))
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pixie-cfg-"))
     tempDirs.push(dir)
     return dir
 }
@@ -44,9 +44,11 @@ describe("config store", () => {
         cfg.generation.systemPrompt = "Line 1\nLine 2 with \"quotes\""
         expect(cfg.ui.showDateTime).toBe(true)
         expect(cfg.ui.dateFormat).toBe("D MMM YYYY/ddd")
+        expect(cfg.ui.showMascot).toBe(true)
         cfg.ui.monochrome = true
         cfg.ui.showDateTime = false
         cfg.ui.dateFormat = "YYYY-MM-DD (ddd)"
+        cfg.ui.showMascot = false
         cfg.shortcuts.sum = "Summarize cleanly: {{input}}"
 
         await saveConfig(cfg, paths)
@@ -61,6 +63,7 @@ describe("config store", () => {
         expect(loaded.ui.monochrome).toBe(true)
         expect(loaded.ui.showDateTime).toBe(false)
         expect(loaded.ui.dateFormat).toBe("YYYY-MM-DD (ddd)")
+        expect(loaded.ui.showMascot).toBe(false)
         expect(loaded.shortcuts.sum).toBe("Summarize cleanly: {{input}}")
     })
 
@@ -108,8 +111,8 @@ describe("config store", () => {
 
         expect(resolveEffectiveApiKey(cfg, { OPENROUTER_API_KEY: "sk-or-v1-env" })).toBe("sk-or-v1-env")
         expect(resolveEffectiveApiKey(cfg, {})).toBe("sk-or-v1-saved-1234567890")
-        expect(resolveEffectiveModel(cfg, "openai/gpt-4o", { PIXAI_MODEL: "x/y" })).toBe("openai/gpt-4o")
-        expect(resolveEffectiveModel(cfg, undefined, { PIXAI_MODEL: "x/y" })).toBe("x/y")
+        expect(resolveEffectiveModel(cfg, "openai/gpt-4o", { PIXIE_MODEL: "x/y" })).toBe("openai/gpt-4o")
+        expect(resolveEffectiveModel(cfg, undefined, { PIXIE_MODEL: "x/y" })).toBe("x/y")
         expect(maskApiKey("sk-or-v1-1234567890abcd")).toBe("sk-or-v1...abcd")
         expect(maskApiKey("")).toBe("(not set)")
     })

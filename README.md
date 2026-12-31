@@ -1,15 +1,21 @@
-# PixAI
+<p align="center">
+  <img src="assets/pixie.png" alt="Pixie Mascot" width="220" />
+</p>
 
-A fast, full-screen terminal AI chat app built with **Bun + TypeScript** — the modernized successor to `pikaai`.
+<h1 align="center">Pixie</h1>
+
+<p align="center">
+  A fast, full-screen terminal AI chat app built with <strong>Bun + TypeScript</strong> — the modernized successor to <code>pikaai</code>.
+</p>
 
 ## Highlights
 
-- **Full-Screen Terminal UI**: Covers the entire terminal viewport (alternate screen buffer, flicker-free synchronized rendering, dynamic resize, scrollable transcript with mouse wheel & `PgUp`/`PgDn`, multi-line composer with `Tab` completion, header & hotkey bars) and restores your terminal cleanly on exit.
+- **Full-Screen Terminal UI & Mascot**: Covers the entire terminal viewport (alternate screen buffer, flicker-free synchronized rendering, dynamic resize, scrollable transcript with mouse wheel & `PgUp`/`PgDn`, multi-line composer with `Tab` completion, header & hotkey bars, plus Pixie truecolor/monochrome pixel art on empty chats and `--help`) and restores your terminal cleanly on exit.
 - **Live OpenRouter Model Picker (`Ctrl+K` / `/model`)**: Fetches and caches OpenRouter's full `/api/v1/models` catalog with fuzzy search, pricing per 1M tokens, context lengths, reasoning badges, `Tab` filter views (`All`, `★ Favorites`, `Recent`, `Free`), and `Ctrl+F` starring.
 - **Interactive Settings (`Ctrl+G` / `/settings`)**: Configure your OpenRouter API key (with live `/api/v1/key` verification and credit balance check), model, temperature, max tokens, top-p, reasoning effort, system prompt, customizable `/shortcuts`, and UI toggles. Automatically detects and offers to import legacy `~/.config/pikaai/pikaai.config` keys on first run.
-- **Persistent Chat Sessions (`Ctrl+N` / `/new`, `Ctrl+O` / `/chats`)**: Backed by built-in `bun:sqlite` (`~/.config/pixai/pixai.db`). Start new chats, search & resume past chats, rename, pin, delete, undo, retry with another model, or export to Markdown.
+- **Persistent Chat Sessions (`Ctrl+N` / `/new`, `Ctrl+O` / `/chats`)**: Backed by built-in `bun:sqlite` (`~/.config/pixie/pixie.db`). Start new chats, search & resume past chats, rename, pin, delete, undo, retry with another model, or export to Markdown.
 - **Streaming Markdown & Cancel**: Streams tokens in real time with terminal Markdown & code syntax highlighting, optional reasoning display, per-turn token/cost footer, live scrolling while generating, and instant `Esc`/`Ctrl+C` cancellation.
-- **Context & Piping**: Attach local files (`@src/app.ts`) or clipboard (`@clipboard`) inside any prompt, copy replies or code blocks (`/copy`, `/copy code`), and use one-shot or piped stdin mode (`cat error.log | pixai "what failed?"`).
+- **Context & Piping**: Attach local files (`@src/app.ts`) or clipboard (`@clipboard`) inside any prompt, copy replies or code blocks (`/copy`, `/copy code`), and use one-shot or piped stdin mode (`cat error.log | pixie "what failed?"`).
 
 ## Quick Start
 
@@ -22,27 +28,27 @@ bun start
 
 ```bash
 bun run build
-./pixai
+./pixie
 ```
 
 ## CLI Usage
 
 ```bash
 # Start full-screen interactive app (resumes latest chat)
-pixai
+pixie
 
 # Start a fresh chat or jump straight to pickers
-pixai --new
-pixai --chats
-pixai --models
-pixai --settings
+pixie --new
+pixie --chats
+pixie --models
+pixie --settings
 
 # One-shot & piped mode (runs inline without full-screen mode)
-pixai "explain Bun's SQLite API"
-pixai /t "Good morning, how are you?"
-pixai -m openai/gpt-4o-mini "summarize SOLID principles"
-cat error.log | pixai "what is the root cause?"
-pixai --raw "output only a valid JSON array of 3 colors"
+pixie "explain Bun's SQLite API"
+pixie /t "Good morning, how are you?"
+pixie -m openai/gpt-4o-mini "summarize SOLID principles"
+cat error.log | pixie "what is the root cause?"
+pixie --raw "output only a valid JSON array of 3 colors"
 ```
 
 ## Hotkeys & Slash Commands
@@ -69,14 +75,14 @@ pixai --raw "output only a valid JSON array of 3 colors"
 
 ## Configuration & Data
 
-Stored in `~/.config/pixai/` (override with `PIXAI_CONFIG_DIR`):
+Stored in `~/.config/pixie/` (override with `PIXIE_CONFIG_DIR`):
 
 - `config.toml` — OpenRouter API key, active model, favorites, generation settings, UI preferences, and custom `[shortcuts]`.
-- `pixai.db` — SQLite database of saved chat sessions and message history.
+- `pixie.db` — SQLite database of saved chat sessions and message history.
 - `models-cache.json` — Cached OpenRouter `/api/v1/models` catalog (12h TTL).
 - `input-history.json` — Saved prompt input history.
 
-Environment overrides: `OPENROUTER_API_KEY`, `PIXAI_MODEL`.
+Environment overrides: `OPENROUTER_API_KEY`, `PIXIE_MODEL`.
 
 ## Development
 

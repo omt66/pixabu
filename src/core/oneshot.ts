@@ -31,7 +31,7 @@ export async function runOneShot(options: OneShotOptions): Promise<number> {
     if (!apiKey) {
         console.error(
             theme.error(
-                "OpenRouter API key is not configured. Run `pixai --settings` or set OPENROUTER_API_KEY.",
+                "OpenRouter API key is not configured. Run `pixie --settings` or set OPENROUTER_API_KEY.",
             ),
         )
         return 1

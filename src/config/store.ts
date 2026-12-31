@@ -12,11 +12,11 @@ export interface PixPaths {
 }
 
 export function getPixPaths(customDir?: string): PixPaths {
-    const dir = customDir || process.env.PIXAI_CONFIG_DIR || path.join(os.homedir(), ".config", "pixai")
+    const dir = customDir || process.env.PIXIE_CONFIG_DIR || path.join(os.homedir(), ".config", "pixie")
     return {
         dir,
         configFile: path.join(dir, "config.toml"),
-        dbFile: path.join(dir, "pixai.db"),
+        dbFile: path.join(dir, "pixie.db"),
         modelsCacheFile: path.join(dir, "models-cache.json"),
         historyFile: path.join(dir, "input-history.json"),
     }
@@ -37,8 +37,8 @@ export function serializeConfig(config: PixConfig): string {
         .map(([k, v]) => `${formatTomlKey(k)} = ${JSON.stringify(v)}`)
 
     return [
-        "# PixAI configuration",
-        "# Edit directly or run /settings inside PixAI.",
+        "# Pixie configuration",
+        "# Edit directly or run /settings inside Pixie.",
         "",
         "[openrouter]",
         `apiKey = ${JSON.stringify(config.openrouter.apiKey)}`,
@@ -66,6 +66,7 @@ export function serializeConfig(config: PixConfig): string {
         `confirmExit = ${config.ui.confirmExit}`,
         `monochrome = ${config.ui.monochrome}`,
         `mouseScroll = ${config.ui.mouseScroll}`,
+        `showMascot = ${config.ui.showMascot}`,
         "",
         "[shortcuts]",
         ...shortcutLines,
@@ -110,7 +111,7 @@ export function resolveEffectiveModel(
     override?: string,
     env: NodeJS.ProcessEnv = process.env,
 ): string {
-    return (override?.trim() || env.PIXAI_MODEL?.trim() || env.OPENROUTER_MODEL?.trim() || config.openrouter.model).trim()
+    return (override?.trim() || env.PIXIE_MODEL?.trim() || env.OPENROUTER_MODEL?.trim() || config.openrouter.model).trim()
 }
 
 export function recordRecentModel(config: PixConfig, modelId: string): PixConfig {

@@ -3,6 +3,7 @@ import { shortModelName } from "../openrouter/models"
 import type { AttachmentMeta, ChatSession, StoredMessage } from "../storage/sessions"
 import { readClipboard, writeClipboard } from "./clipboard"
 import { renderMarkdown } from "./markdown"
+import { buildWelcomeScreen } from "./mascot"
 import { fullScreen, type CursorPosition } from "./screen"
 import {
     findNextWordBoundary,
@@ -57,6 +58,7 @@ export interface ChatTuiState {
     showReasoning: boolean
     showDateTime: boolean
     showUsage: boolean
+    showMascot?: boolean
     apiKeyMissing: boolean
     completions: string[]
     inputHistory: string[]
@@ -793,8 +795,17 @@ export class ChatTui {
         this.statusMessage = ""
     }
 
-    private buildTranscriptLines(contentWidth: number): string[] {
+    private buildTranscriptLines(contentWidth: number, viewportHeight: number): string[] {
         if (this.entries.length === 0) {
+            if (this.state.showMascot !== false) {
+                return buildWelcomeScreen({
+                    version: pkg.version,
+                    model: this.state.model,
+                    apiKeyMissing: this.state.apiKeyMissing,
+                    contentWidth,
+                    viewportHeight,
+                })
+            }
             if (this.state.apiKeyMissing) {
                 return [
                     `  ${theme.warn("! No OpenRouter API key set. Press Ctrl+G (or /settings) to configure.")}`,
@@ -1008,7 +1019,7 @@ export class ChatTui {
         this.lastViewportHeight = viewportHeight
 
         // 2. Transcript rows + scroll clamping
-        const allLines = this.buildTranscriptLines(contentWidth)
+        const allLines = this.buildTranscriptLines(contentWidth, viewportHeight)
         this.totalWrappedLines = allLines.length
         const maxScroll = Math.max(0, allLines.length - viewportHeight)
         if (this.scrollFromBottom > maxScroll) this.scrollFromBottom = maxScroll
@@ -1025,7 +1036,7 @@ export class ChatTui {
             : ""
         const rightHeader = ` ${chatDatePrefix}${costStr} · ${msgCount} msg${msgCount === 1 ? "" : "s"}  `
         const titleBudget = Math.max(10, columns - rightHeader.length - 36)
-        const leftHeader = `  PixAI v${pkg.version}  │  ${shortModelName(this.state.model)}  │  ${truncatePlain(this.state.session.title, titleBudget)}`
+        const leftHeader = `  Pixie v${pkg.version}  │  ${shortModelName(this.state.model)}  │  ${truncatePlain(this.state.session.title, titleBudget)}`
         const headerGap = Math.max(1, columns - leftHeader.length - rightHeader.length)
         const headerLine = theme.headerBar(
             truncatePlain(`${leftHeader}${" ".repeat(headerGap)}${rightHeader}`, columns),

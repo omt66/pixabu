@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "pixai",
+      "name": "pixie",
       "dependencies": {
         "picocolors": "^1.1.1",
       },

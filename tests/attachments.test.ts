@@ -21,7 +21,7 @@ describe("@file and @clipboard attachments", () => {
     })
 
     test("attaches text files and clipboard, skips binary, warns on missing paths", async () => {
-        const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pixai-att-"))
+        const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pixie-att-"))
         tempDirs.push(dir)
 
         await fs.writeFile(path.join(dir, "sample.ts"), "export const x = 42\n", "utf8")

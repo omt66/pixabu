@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import pc from "picocolors"
 import { renderMarkdown } from "../src/ui/markdown"
+import {
+    buildCliHelpBanner,
+    buildFirstRunWelcomeBody,
+    buildWelcomeScreen,
+    MASCOT_DIMENSIONS,
+    renderMascot,
+} from "../src/ui/mascot"
 import { layoutMultilineText } from "../src/ui/multiline-editor"
 import {
     findNextWordBoundary,
@@ -24,14 +31,14 @@ import {
 
 describe("full-screen TUI utilities", () => {
     test("wraps ANSI-colored lines cleanly to column width without breaking escape codes", () => {
-        const colored = pc.cyan("Hello world from PixAI full-screen TUI")
+        const colored = pc.cyan("Hello world from Pixie full-screen TUI")
         const wrapped = wrapAnsiLine(colored, 14)
 
         expect(wrapped.length).toBeGreaterThan(1)
         for (const line of wrapped) {
             expect(visibleLength(line)).toBeLessThanOrEqual(14)
         }
-        expect(wrapped.map(stripAnsi).join("")).toBe("Hello world from PixAI full-screen TUI")
+        expect(wrapped.map(stripAnsi).join("")).toBe("Hello world from Pixie full-screen TUI")
     })
 
     test("wrapAnsiText preserves explicit newlines and expands tabs", () => {
@@ -78,7 +85,7 @@ describe("full-screen TUI utilities", () => {
         setMonochrome(true)
         try {
             const samples = [
-                theme.brand("PixAI"),
+                theme.brand("Pixie"),
                 theme.accent("accent"),
                 theme.user("You"),
                 theme.assistant("AI"),
@@ -176,5 +183,69 @@ describe("full-screen TUI utilities", () => {
         expect(layout.rows[4].lineNum).toBe(3)
         expect(layout.cursorVisualRow).toBe(2)
         expect(layout.cursorVisualCol).toBe(6)
+    })
+
+    test("renders Pixie mascot with exact dimensions, responsive welcome layouts, and clean monochrome fallback", () => {
+        for (const size of ["xlarge", "large", "full", "compact"] as const) {
+            const colorLines = renderMascot(size, { monochrome: false })
+            expect(colorLines).toHaveLength(MASCOT_DIMENSIONS[size].rows)
+            for (const line of colorLines) {
+                expect(visibleLength(line)).toBe(MASCOT_DIMENSIONS[size].width)
+                expect(line).toContain("\x1b[38;2;")
+            }
+        }
+
+        // Monochrome mode emits zero ANSI escape sequences
+        const ansiRegex = /\x1b\[[0-9;]*[a-zA-Z]/
+        setMonochrome(true)
+        try {
+            for (const size of ["xlarge", "large", "full", "compact"] as const) {
+                const monoLines = renderMascot(size)
+                expect(monoLines).toHaveLength(MASCOT_DIMENSIONS[size].rows)
+                for (const line of monoLines) {
+                    expect(visibleLength(line)).toBe(MASCOT_DIMENSIONS[size].width)
+                    expect(ansiRegex.test(line)).toBe(false)
+                }
+            }
+
+            const helpMono = buildCliHelpBanner("1.0.0", { columns: 90 })
+            expect(helpMono.length).toBe(MASCOT_DIMENSIONS.compact.rows)
+            expect(helpMono.map(stripAnsi).join("\n")).toContain("Pixie v1.0.0")
+        } finally {
+            setMonochrome(false)
+        }
+
+        // Responsive welcome screens fit within viewport width & height across all tiers
+        for (const [w, h] of [
+            [130, 34],
+            [106, 26],
+            [90, 22],
+            [74, 18],
+            [50, 28],
+            [40, 22],
+            [32, 8],
+        ]) {
+            const lines = buildWelcomeScreen({
+                version: "1.0.0",
+                model: "google/gemini-2.5-flash",
+                apiKeyMissing: false,
+                contentWidth: w,
+                viewportHeight: h,
+                monochrome: false,
+            })
+            expect(lines.length).toBeGreaterThan(0)
+            expect(lines.length).toBeLessThanOrEqual(h)
+            for (const line of lines) {
+                expect(visibleLength(line)).toBeLessThanOrEqual(w)
+            }
+        }
+
+        const firstRunFull = buildFirstRunWelcomeBody(96, 28, { monochrome: false })
+        expect(firstRunFull.length).toBe(MASCOT_DIMENSIONS.full.rows)
+        expect(firstRunFull.map(stripAnsi).join("\n")).toContain("Meet Pixie")
+
+        const firstRunCompact = buildFirstRunWelcomeBody(82, 24, { monochrome: false })
+        expect(firstRunCompact.length).toBe(MASCOT_DIMENSIONS.compact.rows)
+        expect(firstRunCompact.map(stripAnsi).join("\n")).toContain("Meet Pixie")
     })
 })

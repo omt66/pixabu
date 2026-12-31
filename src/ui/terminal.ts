@@ -280,9 +280,10 @@ export function buildCenteredDialogFrame(
     title: string,
     bodyLines: string[],
     footerHint: string,
+    maxWidth = 88,
 ): { lines: string[]; boxTop: number; boxLeft: number; innerWidth: number } {
     const { columns, rows } = fullScreen.getSize()
-    const boxWidth = Math.min(Math.max(44, columns - 6), 88)
+    const boxWidth = Math.min(Math.max(44, columns - 6), maxWidth)
     const innerWidth = boxWidth - 4
     const boxHeight = bodyLines.length + 5
     const topPad = Math.max(1, Math.floor((rows - boxHeight) / 2))
@@ -292,7 +293,7 @@ export function buildCenteredDialogFrame(
     const lines: string[] = []
 
     // Top bar
-    lines.push(theme.headerBar(padAnsi(`  PixAI  │  ${title}`, columns)))
+    lines.push(theme.headerBar(padAnsi(`  Pixie  │  ${title}`, columns)))
     for (let r = 1; r < topPad; r++) lines.push("")
 
     lines.push(`${padStr}${theme.accent(`┌${"─".repeat(boxWidth - 2)}┐`)}`)
@@ -641,6 +642,7 @@ export async function showFullScreenMessage(
     title: string,
     bodyLines: string[],
     footerHint = "Press any key to continue",
+    maxWidth = 88,
 ): Promise<void> {
     if (!fullScreen.isActive() || !isInteractiveTty()) {
         console.log(`\n${theme.brand(title)}`)
@@ -650,7 +652,7 @@ export async function showFullScreenMessage(
 
     const stdin = process.stdin
     const render = () => {
-        const frame = buildCenteredDialogFrame(title, bodyLines, footerHint)
+        const frame = buildCenteredDialogFrame(title, bodyLines, footerHint, maxWidth)
         fullScreen.renderFrame(frame.lines, null)
     }
 

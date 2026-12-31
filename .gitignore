@@ -2,8 +2,8 @@
 node_modules/
 
 # Compiled binaries
-pixai
-pixai.exe
+pixie
+pixie.exe
 *.exe
 
 # Logs & temporary files

@@ -128,7 +128,7 @@ export async function runPicker<T, TTab extends string = string>(
             items.length > 0
                 ? `${selectedIdx + 1}/${items.length}`
                 : "0 items"
-        const leftHeader = `  PixAI  │  ${options.title}`
+        const leftHeader = `  Pixie  │  ${options.title}`
         const rightHeader = `${posLabel}  `
         const gap = Math.max(1, columns - leftHeader.length - rightHeader.length)
         lines.push(

@@ -28,6 +28,7 @@ export interface UiConfig {
     confirmExit: boolean
     monochrome: boolean
     mouseScroll: boolean
+    showMascot: boolean
 }
 
 export interface PixConfig {
@@ -41,14 +42,14 @@ export const DEFAULT_MODEL = "google/gemini-3.5-flash-lite"
 export const DEFAULT_DATE_FORMAT = "D MMM YYYY/ddd"
 
 export const DEFAULT_SYSTEM_PROMPT = [
-    "You are PixAI, a helpful, concise, and accurate terminal assistant.",
+    "You are Pixie, a helpful, concise, and accurate terminal assistant.",
     "Use clean Markdown formatting when helpful (fenced code blocks with language tags, concise lists).",
     "When asked about the current date or time, use the provided date and time context and include AM/PM.",
 ].join("\n")
 
 export const DEFAULT_SHORTCUTS: Record<string, string> = {
     lin: "Linux",
-    lins: "Pretend to be an Ubuntu Linux system, create a realistic sandbox environment, and respond only as a Linux terminal until the user exits",
+    lins: "Create a realistic Ubuntu linux sandbox environment, respond only as terminal till the user exits",
     win: "Windows",
     mac: "macOS",
     rpi: "Raspberry Pi",
@@ -63,10 +64,12 @@ export const DEFAULT_SHORTCUTS: Record<string, string> = {
     java: "Java",
     kot: "Kotlin",
     kotlin: "Kotlin",
+    eng: "Engineering",
+    cs: "Computer Science",
     csharp: "C#",
     php: "PHP",
-    t: "Translate to Turkish",
     w: "Explain the word in English, give synonyms, antonyms, and usage in a sentence",
+    t: "Translate to Turkish",
     lt: "Translate the last answer to Turkish",
 }
 
@@ -83,8 +86,8 @@ export function createDefaultConfig(): PixConfig {
                 "openai/gpt-4o-mini",
             ],
             recentModels: [],
-            siteUrl: "https://github.com/omt66/pixai",
-            appName: "PixAI",
+            siteUrl: "https://github.com/omt66/pixie",
+            appName: "Pixie",
         },
         generation: {
             temperature: 0.7,
@@ -104,6 +107,7 @@ export function createDefaultConfig(): PixConfig {
             confirmExit: false,
             monochrome: false,
             mouseScroll: true,
+            showMascot: true,
         },
         shortcuts: { ...DEFAULT_SHORTCUTS },
     }
@@ -214,6 +218,8 @@ export function normalizeConfig(raw: unknown): PixConfig {
             monochrome: typeof ui.monochrome === "boolean" ? ui.monochrome : defaults.ui.monochrome,
             mouseScroll:
                 typeof ui.mouseScroll === "boolean" ? ui.mouseScroll : defaults.ui.mouseScroll,
+            showMascot:
+                typeof ui.showMascot === "boolean" ? ui.showMascot : defaults.ui.showMascot,
         },
         shortcuts: normalizeShortcuts(obj.shortcuts, defaults.shortcuts),
     }

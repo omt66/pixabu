@@ -15,6 +15,7 @@ import {
 } from "../config/store"
 import { fetchKeyInfo } from "../openrouter/client"
 import type { OpenRouterModel } from "../openrouter/types"
+import { buildFirstRunWelcomeBody } from "./mascot"
 import { runModelPicker } from "./model-picker"
 import { promptMultilineText } from "./multiline-editor"
 import { runPicker } from "./picker"
@@ -79,14 +80,14 @@ export async function runFirstRunSetup(ctx: SettingsContext): Promise<SettingsRe
     let config = ctx.config
     let models = ctx.models ?? []
 
+    const { columns, rows } = fullScreen.getSize()
+    const dialogMaxWidth = 104
+    const innerWidth = Math.min(Math.max(44, columns - 6), dialogMaxWidth) - 4
     await showFullScreenMessage(
-        "Welcome to PixAI",
-        [
-            "Let's connect your OpenRouter API key and choose your default model.",
-            "",
-            theme.muted("Get an OpenRouter key anytime at: https://openrouter.ai/keys"),
-        ],
+        "Welcome to Pixie",
+        buildFirstRunWelcomeBody(innerWidth, rows),
         "Press any key to begin setup",
+        dialogMaxWidth,
     )
 
     const envKey = process.env.OPENROUTER_API_KEY?.trim()
@@ -419,6 +420,12 @@ async function runUiSubmenu(config: PixConfig, paths: PixPaths): Promise<PixConf
         const datePreview = formatDateWithPattern(Date.now(), current.ui.dateFormat)
         const items: MenuItem[] = [
             {
+                id: "showMascot",
+                label: "Show Pixie Mascot",
+                value: current.ui.showMascot ? "on" : "off",
+                description: "Display Pixie pixel art welcome screen on empty chats",
+            },
+            {
                 id: "monochrome",
                 label: "Black & White Mode",
                 value: current.ui.monochrome ? "on" : "off",
@@ -560,7 +567,7 @@ async function runShortcutsSubmenu(config: PixConfig, paths: PixPaths): Promise<
             return [
                 { key: "+ Add Shortcut", template: "Create a new /shortcut prompt template", special: "add" },
                 ...entries,
-                { key: "Reset Defaults", template: "Restore built-in PikaAI/PixAI shortcuts", special: "reset" },
+                { key: "Reset Defaults", template: "Restore built-in PikaAI/Pixie shortcuts", special: "reset" },
                 { key: "← Back", template: "Return to main settings menu", special: "back" },
             ]
         }
@@ -723,7 +730,7 @@ export async function runSettingsMenu(ctx: SettingsContext): Promise<SettingsRes
         status = ""
 
         const choice = await runPicker<MenuItem>({
-            title: "PixAI Settings",
+            title: "Pixie Settings",
             searchable: false,
             initialStatus,
             getItems: () => items,
@@ -771,7 +778,7 @@ export async function runSettingsMenu(ctx: SettingsContext): Promise<SettingsRes
                 getItems: () => [
                     { id: "edit", label: "Edit System Prompt", value: "", description: "Open full-screen multi-line editor (Enter = newline, Ctrl+S = save)" },
                     { id: "view", label: "View Full Prompt", value: "", description: "Read the current system prompt" },
-                    { id: "reset", label: "Reset to Default", value: "", description: "Restore PixAI default system prompt" },
+                    { id: "reset", label: "Reset to Default", value: "", description: "Restore Pixie default system prompt" },
                     { id: "back", label: "← Back", value: "", description: "" },
                 ],
                 renderItem: (it, sel) => (sel ? theme.highlightRow(`> ${it.label}`) : `  ${it.label}`),
