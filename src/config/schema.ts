@@ -27,6 +27,7 @@ export interface UiConfig {
     autoTitle: boolean
     confirmExit: boolean
     monochrome: boolean
+    mouseScroll: boolean
 }
 
 export interface PixConfig {
@@ -36,7 +37,7 @@ export interface PixConfig {
     shortcuts: Record<string, string>
 }
 
-export const DEFAULT_MODEL = "google/gemini-2.5-flash"
+export const DEFAULT_MODEL = "google/gemini-3.5-flash-lite"
 export const DEFAULT_DATE_FORMAT = "D MMM YYYY/ddd"
 
 export const DEFAULT_SYSTEM_PROMPT = [
@@ -102,6 +103,7 @@ export function createDefaultConfig(): PixConfig {
             autoTitle: true,
             confirmExit: false,
             monochrome: false,
+            mouseScroll: true,
         },
         shortcuts: { ...DEFAULT_SHORTCUTS },
     }
@@ -160,7 +162,7 @@ export function normalizeConfig(raw: unknown): PixConfig {
     const reasoningRaw = gen.reasoningEffort
     const reasoningEffort: ReasoningEffort =
         typeof reasoningRaw === "string" &&
-        (VALID_REASONING_EFFORTS as readonly string[]).includes(reasoningRaw)
+            (VALID_REASONING_EFFORTS as readonly string[]).includes(reasoningRaw)
             ? (reasoningRaw as ReasoningEffort)
             : defaults.generation.reasoningEffort
 
@@ -210,6 +212,8 @@ export function normalizeConfig(raw: unknown): PixConfig {
             autoTitle: typeof ui.autoTitle === "boolean" ? ui.autoTitle : defaults.ui.autoTitle,
             confirmExit: typeof ui.confirmExit === "boolean" ? ui.confirmExit : defaults.ui.confirmExit,
             monochrome: typeof ui.monochrome === "boolean" ? ui.monochrome : defaults.ui.monochrome,
+            mouseScroll:
+                typeof ui.mouseScroll === "boolean" ? ui.mouseScroll : defaults.ui.mouseScroll,
         },
         shortcuts: normalizeShortcuts(obj.shortcuts, defaults.shortcuts),
     }

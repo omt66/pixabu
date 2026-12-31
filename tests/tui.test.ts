@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import pc from "picocolors"
 import { renderMarkdown } from "../src/ui/markdown"
-import { parseKeyChunk } from "../src/ui/terminal"
+import { layoutMultilineText } from "../src/ui/multiline-editor"
+import {
+    findNextWordBoundary,
+    findPrevWordBoundary,
+    parseKeyChunk,
+} from "../src/ui/terminal"
 import {
     formatDate,
     formatDateTime,
@@ -34,9 +39,21 @@ describe("full-screen TUI utilities", () => {
         expect(lines).toEqual(["a    b", "second line"])
     })
 
-    test("parseKeyChunk handles SGR mouse wheel, bracketed paste, Shift+Enter, and hotkeys", () => {
-        const wheel = parseKeyChunk(Buffer.from("\x1b[<64;10;5M\x1b[<65;10;5M\x1b[<0;10;5M"))
-        expect(wheel.map((k) => k.name)).toEqual(["wheelup", "wheeldown"])
+    test("parseKeyChunk handles SGR mouse wheel, scrollbar click/drag, F2, bracketed paste, Shift+Enter, and hotkeys", () => {
+        const mouseEvts = parseKeyChunk(
+            Buffer.from("\x1b[<64;10;5M\x1b[<65;10;5M\x1b[<0;80;4M\x1b[<32;80;10M\x1b[<0;80;10m\x1bOQ"),
+        )
+        expect(mouseEvts.map((k) => k.name)).toEqual([
+            "wheelup",
+            "wheeldown",
+            "mousedown",
+            "mousedrag",
+            "mouseup",
+            "f2",
+        ])
+        expect(mouseEvts[2].mouse).toEqual({ action: "down", col: 80, row: 4 })
+        expect(mouseEvts[3].mouse).toEqual({ action: "drag", col: 80, row: 10 })
+        expect(mouseEvts[4].mouse).toEqual({ action: "up", col: 80, row: 10 })
 
         const paste = parseKeyChunk(Buffer.from("\x1b[200~hi\r\x1b[201~"))
         expect(paste.map((k) => k.name)).toEqual(["paste_start", "char", "char", "enter", "paste_end"])
@@ -122,5 +139,42 @@ describe("full-screen TUI utilities", () => {
         } finally {
             setDateFormat("D MMM YYYY/ddd")
         }
+    })
+
+    test("parses Shift/Ctrl selection keys and word boundaries cleanly", () => {
+        const keys = parseKeyChunk(
+            Buffer.from("\x1b[1;2D\x1b[1;2C\x1b[1;5D\x1b[1;6C\x1b[1;2H\x1b[1;2F"),
+        )
+        expect(keys).toEqual([
+            { name: "left", ctrl: false, shift: true, text: "" },
+            { name: "right", ctrl: false, shift: true, text: "" },
+            { name: "left", ctrl: true, shift: false, text: "" },
+            { name: "right", ctrl: true, shift: true, text: "" },
+            { name: "home", ctrl: false, shift: true, text: "" },
+            { name: "end", ctrl: false, shift: true, text: "" },
+        ])
+
+        const sample = "hello world  foo-bar"
+        expect(findPrevWordBoundary(sample, sample.length)).toBe(17) // start of "bar"
+        expect(findPrevWordBoundary(sample, 12)).toBe(6) // start of "world"
+        expect(findNextWordBoundary(sample, 0)).toBe(6) // start of "world"
+        expect(findNextWordBoundary(sample, 6)).toBe(13) // start of "foo"
+    })
+
+    test("layoutMultilineText wraps lines and computes exact cursor coordinates", () => {
+        const text = "Line one\nA slightly longer second line\nThird"
+        const layout = layoutMultilineText(text, text.indexOf("second"), 12)
+
+        expect(layout.totalLogicalLines).toBe(3)
+        expect(layout.logicalLine).toBe(2)
+        expect(layout.logicalCol).toBe(19)
+        // Line 1 = 1 row, Line 2 ("A slightly longer second line", 29 chars at width 12) = 3 rows, Line 3 = 1 row
+        expect(layout.rows).toHaveLength(5)
+        expect(layout.rows[0].lineNum).toBe(1)
+        expect(layout.rows[1].lineNum).toBe(2)
+        expect(layout.rows[2].lineNum).toBeNull()
+        expect(layout.rows[4].lineNum).toBe(3)
+        expect(layout.cursorVisualRow).toBe(2)
+        expect(layout.cursorVisualCol).toBe(6)
     })
 })

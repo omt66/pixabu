@@ -65,6 +65,7 @@ export function serializeConfig(config: PixConfig): string {
         `autoTitle = ${config.ui.autoTitle}`,
         `confirmExit = ${config.ui.confirmExit}`,
         `monochrome = ${config.ui.monochrome}`,
+        `mouseScroll = ${config.ui.mouseScroll}`,
         "",
         "[shortcuts]",
         ...shortcutLines,

@@ -194,6 +194,7 @@ export class PixRepl {
         this.config = await loadConfig(this.paths)
         setMonochrome(this.config.ui.monochrome)
         setDateFormat(this.config.ui.dateFormat)
+        fullScreen.setMouseEnabled(this.config.ui.mouseScroll)
 
         if (!hasConfig && !process.env.OPENROUTER_API_KEY?.trim()) {
             const setup = await runFirstRunSetup({
@@ -290,6 +291,22 @@ export class PixRepl {
                     await this.handleCommand({ type: "new" })
                     continue
                 }
+                if (evt.action === "toggle_mouse") {
+                    const next = !fullScreen.isMouseEnabled()
+                    fullScreen.setMouseEnabled(next)
+                    this.config = {
+                        ...this.config,
+                        ui: { ...this.config.ui, mouseScroll: next },
+                    }
+                    await saveConfig(this.config, this.paths)
+                    this.tui.setStatus(
+                        next
+                            ? "Mouse: Scrollbar & Wheel ON (hold Shift+Drag to select, F2 to switch)"
+                            : "Mouse: Native Text Select ON (use PgUp/PgDn to scroll, F2 to switch)",
+                        "info",
+                    )
+                    continue
+                }
                 continue
             }
 
@@ -329,6 +346,7 @@ export class PixRepl {
                 this.modelsCache = res.models
                 setMonochrome(this.config.ui.monochrome)
                 setDateFormat(this.config.ui.dateFormat)
+                fullScreen.setMouseEnabled(this.config.ui.mouseScroll)
                 if (this.config.openrouter.model !== prevModel) {
                     this.modelOverride = undefined
                     this.store.updateSessionModel(this.session.id, this.activeModel)

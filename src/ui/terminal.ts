@@ -2,11 +2,18 @@ import * as readline from "readline/promises"
 import { fullScreen } from "./screen"
 import { padAnsi, theme, truncatePlain } from "./theme"
 
+export interface MouseEventInfo {
+    action: "down" | "drag" | "up" | "wheelup" | "wheeldown"
+    col: number
+    row: number
+}
+
 export interface KeyEvent {
     name: string
     ctrl: boolean
     shift: boolean
     text: string
+    mouse?: MouseEventInfo
 }
 
 export function parseKeyChunk(chunk: Buffer): KeyEvent[] {
@@ -38,15 +45,60 @@ export function parseKeyChunk(chunk: Buffer): KeyEvent[] {
             const mouseMatch = rest.match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])/)
             if (mouseMatch) {
                 const btn = Number(mouseMatch[1])
+                const col = Number(mouseMatch[2])
+                const row = Number(mouseMatch[3])
                 const kind = mouseMatch[4]
                 if (kind === "M") {
                     if (btn === 64) {
-                        events.push({ name: "wheelup", ctrl: false, shift: false, text: "" })
+                        events.push({
+                            name: "wheelup",
+                            ctrl: false,
+                            shift: false,
+                            text: "",
+                            mouse: { action: "wheelup", col, row },
+                        })
                     } else if (btn === 65) {
-                        events.push({ name: "wheeldown", ctrl: false, shift: false, text: "" })
+                        events.push({
+                            name: "wheeldown",
+                            ctrl: false,
+                            shift: false,
+                            text: "",
+                            mouse: { action: "wheeldown", col, row },
+                        })
+                    } else if (btn === 0) {
+                        events.push({
+                            name: "mousedown",
+                            ctrl: false,
+                            shift: false,
+                            text: "",
+                            mouse: { action: "down", col, row },
+                        })
+                    } else if (btn === 32) {
+                        events.push({
+                            name: "mousedrag",
+                            ctrl: false,
+                            shift: false,
+                            text: "",
+                            mouse: { action: "drag", col, row },
+                        })
                     }
+                } else if (kind === "m" && btn === 0) {
+                    events.push({
+                        name: "mouseup",
+                        ctrl: false,
+                        shift: false,
+                        text: "",
+                        mouse: { action: "up", col, row },
+                    })
                 }
                 i += mouseMatch[0].length
+                continue
+            }
+
+            // F2 key (\x1bOQ or \x1b[12~)
+            if (rest.startsWith("\x1bOQ") || rest.startsWith("\x1b[12~")) {
+                events.push({ name: "f2", ctrl: false, shift: false, text: "" })
+                i += rest.startsWith("\x1bOQ") ? 3 : 5
                 continue
             }
 
@@ -62,15 +114,39 @@ export function parseKeyChunk(chunk: Buffer): KeyEvent[] {
                 continue
             }
 
-            // Ctrl+Up / Ctrl+Down
-            if (rest.startsWith("\x1b[1;5A")) {
-                events.push({ name: "up", ctrl: true, shift: false, text: "" })
-                i += 6
+            // Modified cursor/navigation keys: \x1b[1;<mod><A|B|C|D|H|F>
+            // xterm modifier bits: bit0=Shift (2), bit1=Alt (3), bit2=Ctrl (5), Ctrl+Shift (6)
+            const modNavMatch = rest.match(/^\x1b\[1;(\d+)([ABCDHF])/)
+            if (modNavMatch) {
+                const modBits = Number(modNavMatch[1]) - 1
+                const shift = (modBits & 1) !== 0
+                const ctrl = (modBits & 4) !== 0
+                const dirMap: Record<string, string> = {
+                    A: "up",
+                    B: "down",
+                    C: "right",
+                    D: "left",
+                    H: "home",
+                    F: "end",
+                }
+                events.push({ name: dirMap[modNavMatch[2]], ctrl, shift, text: "" })
+                i += modNavMatch[0].length
                 continue
             }
-            if (rest.startsWith("\x1b[1;5B")) {
-                events.push({ name: "down", ctrl: true, shift: false, text: "" })
-                i += 6
+
+            // rxvt/Windows Shift+Home / Shift+End variants (\x1b[1;2~, \x1b[4;2~)
+            const modTildeMatch = rest.match(/^\x1b\[([14]);(\d+)~/)
+            if (modTildeMatch) {
+                const modBits = Number(modTildeMatch[2]) - 1
+                const shift = (modBits & 1) !== 0
+                const ctrl = (modBits & 4) !== 0
+                events.push({
+                    name: modTildeMatch[1] === "1" ? "home" : "end",
+                    ctrl,
+                    shift,
+                    text: "",
+                })
+                i += modTildeMatch[0].length
                 continue
             }
 
@@ -174,6 +250,28 @@ export function parseKeyChunk(chunk: Buffer): KeyEvent[] {
     return events
 }
 
+export function findPrevWordBoundary(text: string, pos: number): number {
+    let i = Math.max(0, Math.min(pos, text.length))
+    while (i > 0 && /\s/.test(text[i - 1])) i--
+    if (i > 0 && /\w/.test(text[i - 1])) {
+        while (i > 0 && /\w/.test(text[i - 1])) i--
+    } else if (i > 0) {
+        while (i > 0 && !/\s/.test(text[i - 1]) && !/\w/.test(text[i - 1])) i--
+    }
+    return i
+}
+
+export function findNextWordBoundary(text: string, pos: number): number {
+    let i = Math.max(0, Math.min(pos, text.length))
+    if (i < text.length && /\w/.test(text[i])) {
+        while (i < text.length && /\w/.test(text[i])) i++
+    } else if (i < text.length && !/\s/.test(text[i])) {
+        while (i < text.length && !/\s/.test(text[i]) && !/\w/.test(text[i])) i++
+    }
+    while (i < text.length && /\s/.test(text[i])) i++
+    return i
+}
+
 export function isInteractiveTty(): boolean {
     return Boolean(process.stdin.isTTY && process.stdout.isTTY && typeof process.stdin.setRawMode === "function")
 }
@@ -245,7 +343,54 @@ export async function promptText(
     const stdout = process.stdout
     let value = options.mask ? "" : (options.defaultValue ?? "")
     let cursorPos = value.length
+    let selectionAnchor: number | null = null
     const hintText = options.hint ? ` (${options.hint})` : ""
+
+    const getSelection = (): [number, number] | null => {
+        if (selectionAnchor === null || selectionAnchor === cursorPos) return null
+        return selectionAnchor < cursorPos
+            ? [selectionAnchor, cursorPos]
+            : [cursorPos, selectionAnchor]
+    }
+
+    const replaceSelection = (insert: string): void => {
+        const sel = getSelection()
+        if (sel) {
+            value = value.slice(0, sel[0]) + insert + value.slice(sel[1])
+            cursorPos = sel[0] + insert.length
+            selectionAnchor = null
+        } else {
+            value = value.slice(0, cursorPos) + insert + value.slice(cursorPos)
+            cursorPos += insert.length
+        }
+    }
+
+    const moveCursor = (nextPos: number, extendSelection: boolean): void => {
+        const clamped = Math.max(0, Math.min(value.length, nextPos))
+        if (extendSelection) {
+            if (selectionAnchor === null) selectionAnchor = cursorPos
+            cursorPos = clamped
+            if (selectionAnchor === cursorPos) selectionAnchor = null
+        } else {
+            selectionAnchor = null
+            cursorPos = clamped
+        }
+    }
+
+    const formatWithSelection = (text: string, viewStart: number, viewLen: number): string => {
+        const viewEnd = viewStart + viewLen
+        const visible = text.slice(viewStart, viewEnd)
+        const sel = getSelection()
+        if (!sel) return visible
+        const s0 = Math.max(0, sel[0] - viewStart)
+        const s1 = Math.min(visible.length, sel[1] - viewStart)
+        if (s0 >= s1) return visible
+        return (
+            visible.slice(0, s0) +
+            theme.highlightRow(visible.slice(s0, s1)) +
+            visible.slice(s1)
+        )
+    }
 
     const render = () => {
         const display = options.mask ? "*".repeat(value.length) : value
@@ -263,19 +408,18 @@ export async function promptText(
             const { columns } = fullScreen.getSize()
             const innerWidth = Math.min(Math.max(44, columns - 6), 88) - 4
             const inputWidth = Math.max(10, innerWidth - 2)
-            let visible = display
-            let relCursor = cursorPos
+            let viewStart = 0
             if (display.length > inputWidth) {
-                const start = Math.max(0, cursorPos - inputWidth + 1)
-                visible = display.slice(start, start + inputWidth)
-                relCursor = cursorPos - start
+                viewStart = Math.max(0, cursorPos - inputWidth + 1)
             }
-            body.push(`${theme.accent("›")} ${visible}`)
+            const relCursor = cursorPos - viewStart
+            const visibleStyled = formatWithSelection(display, viewStart, inputWidth)
+            body.push(`${theme.accent("›")} ${visibleStyled}`)
 
             const frame = buildCenteredDialogFrame(
                 label,
                 body,
-                "Enter Confirm · Ctrl+U Clear · Esc Cancel",
+                "Enter Confirm · Shift+←/→ Select · Ctrl+A Select All · Esc Cancel",
             )
             const inputRow = frame.boxTop + 3 + body.length // 1-indexed
             const inputCol = frame.boxLeft + 5 + relCursor // 1-indexed
@@ -284,7 +428,7 @@ export async function promptText(
         }
 
         stdout.write(
-            `\r\x1b[2K${theme.accent("?")} ${theme.bold(label)}${theme.muted(hintText)}: ${display}`,
+            `\r\x1b[2K${theme.accent("?")} ${theme.bold(label)}${theme.muted(hintText)}: ${formatWithSelection(display, 0, display.length)}`,
         )
     }
 
@@ -321,28 +465,55 @@ export async function promptText(
                     resolve(value)
                     return
                 }
+                if (key.ctrl && key.name === "a") {
+                    if (value.length > 0) {
+                        selectionAnchor = 0
+                        cursorPos = value.length
+                        render()
+                    }
+                    continue
+                }
                 if (key.name === "left") {
-                    cursorPos = Math.max(0, cursorPos - 1)
+                    const sel = getSelection()
+                    if (!key.shift && !key.ctrl && sel) {
+                        moveCursor(sel[0], false)
+                    } else {
+                        const target = key.ctrl
+                            ? findPrevWordBoundary(value, cursorPos)
+                            : cursorPos - 1
+                        moveCursor(target, key.shift)
+                    }
                     render()
                     continue
                 }
                 if (key.name === "right") {
-                    cursorPos = Math.min(value.length, cursorPos + 1)
+                    const sel = getSelection()
+                    if (!key.shift && !key.ctrl && sel) {
+                        moveCursor(sel[1], false)
+                    } else {
+                        const target = key.ctrl
+                            ? findNextWordBoundary(value, cursorPos)
+                            : cursorPos + 1
+                        moveCursor(target, key.shift)
+                    }
                     render()
                     continue
                 }
-                if (key.name === "home" || (key.ctrl && key.name === "a")) {
-                    cursorPos = 0
+                if (key.name === "home") {
+                    moveCursor(0, key.shift)
                     render()
                     continue
                 }
                 if (key.name === "end" || (key.ctrl && key.name === "e")) {
-                    cursorPos = value.length
+                    moveCursor(value.length, key.shift)
                     render()
                     continue
                 }
                 if (key.name === "backspace") {
-                    if (cursorPos > 0) {
+                    if (getSelection()) {
+                        replaceSelection("")
+                        render()
+                    } else if (cursorPos > 0) {
                         value = value.slice(0, cursorPos - 1) + value.slice(cursorPos)
                         cursorPos--
                         render()
@@ -350,7 +521,10 @@ export async function promptText(
                     continue
                 }
                 if (key.name === "delete") {
-                    if (cursorPos < value.length) {
+                    if (getSelection()) {
+                        replaceSelection("")
+                        render()
+                    } else if (cursorPos < value.length) {
                         value = value.slice(0, cursorPos) + value.slice(cursorPos + 1)
                         render()
                     }
@@ -359,12 +533,12 @@ export async function promptText(
                 if (key.ctrl && key.name === "u") {
                     value = ""
                     cursorPos = 0
+                    selectionAnchor = null
                     render()
                     continue
                 }
                 if (key.name === "char") {
-                    value = value.slice(0, cursorPos) + key.text + value.slice(cursorPos)
-                    cursorPos += key.text.length
+                    replaceSelection(key.text)
                     render()
                 }
             }

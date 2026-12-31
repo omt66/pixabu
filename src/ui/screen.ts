@@ -2,8 +2,8 @@ import { getTerminalSize, stripAnsi, truncatePlain } from "./theme"
 
 const ALT_SCREEN_ON = "\x1b[?1049h"
 const ALT_SCREEN_OFF = "\x1b[?1049l"
-const MOUSE_SGR_ON = "\x1b[?1000h\x1b[?1006h"
-const MOUSE_SGR_OFF = "\x1b[?1006l\x1b[?1000l"
+const MOUSE_SGR_ON = "\x1b[?1000h\x1b[?1002h\x1b[?1006h"
+const MOUSE_SGR_OFF = "\x1b[?1006l\x1b[?1002l\x1b[?1000l"
 const BRACKETED_PASTE_ON = "\x1b[?2004h"
 const BRACKETED_PASTE_OFF = "\x1b[?2004l"
 const CURSOR_HIDE = "\x1b[?25l"
@@ -18,6 +18,7 @@ export interface CursorPosition {
 
 export class FullScreen {
     private active = false
+    private mouseEnabled = true
     private resizeListeners = new Set<() => void>()
     private readonly onStdoutResize = () => {
         for (const fn of this.resizeListeners) fn()
@@ -30,11 +31,26 @@ export class FullScreen {
         return this.active
     }
 
+    isMouseEnabled(): boolean {
+        return this.mouseEnabled
+    }
+
+    setMouseEnabled(enabled: boolean): void {
+        this.mouseEnabled = enabled
+        if (this.active && process.stdout.isTTY) {
+            process.stdout.write(enabled ? MOUSE_SGR_ON : MOUSE_SGR_OFF)
+        }
+    }
+
     enter(): void {
         if (this.active || !process.stdout.isTTY) return
         this.active = true
         process.stdout.write(
-            ALT_SCREEN_ON + MOUSE_SGR_ON + BRACKETED_PASTE_ON + CURSOR_HIDE + "\x1b[2J\x1b[H",
+            ALT_SCREEN_ON +
+                (this.mouseEnabled ? MOUSE_SGR_ON : "") +
+                BRACKETED_PASTE_ON +
+                CURSOR_HIDE +
+                "\x1b[2J\x1b[H",
         )
         process.stdout.on("resize", this.onStdoutResize)
         process.on("exit", this.onProcessExit)

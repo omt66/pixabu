@@ -1,9 +1,15 @@
 import pkg from "../../package.json"
 import { shortModelName } from "../openrouter/models"
 import type { AttachmentMeta, ChatSession, StoredMessage } from "../storage/sessions"
+import { readClipboard, writeClipboard } from "./clipboard"
 import { renderMarkdown } from "./markdown"
 import { fullScreen, type CursorPosition } from "./screen"
-import { parseKeyChunk, type KeyEvent } from "./terminal"
+import {
+    findNextWordBoundary,
+    findPrevWordBoundary,
+    parseKeyChunk,
+    type KeyEvent,
+} from "./terminal"
 import {
     formatDuration,
     formatHeaderDateTime,
@@ -42,7 +48,7 @@ export type TranscriptEntry =
 
 export type ComposerEvent =
     | { type: "submit"; text: string }
-    | { type: "hotkey"; action: "model" | "settings" | "chats" | "new" | "exit" }
+    | { type: "hotkey"; action: "model" | "settings" | "chats" | "new" | "toggle_mouse" | "exit" }
 
 export interface ChatTuiState {
     model: string
@@ -62,10 +68,12 @@ export class ChatTui {
     private scrollFromBottom = 0
     private totalWrappedLines = 0
     private lastViewportHeight = 10
+    private draggingScrollbar = false
 
     // Composer state
     private input = ""
     private cursorPos = 0
+    private selectionAnchor: number | null = null
     private historyIdx = -1
     private historyDraft = ""
     private inBracketedPaste = false
@@ -157,6 +165,7 @@ export class ChatTui {
         this.statusMessage = ""
         this.input = ""
         this.cursorPos = 0
+        this.selectionAnchor = null
         this.historyIdx = -1
         this.historyDraft = ""
         fullScreen.clear()
@@ -254,6 +263,61 @@ export class ChatTui {
         this.render()
     }
 
+    private handleScrollbarMouse(key: KeyEvent): boolean {
+        if (!key.mouse) return false
+        const { columns } = getTerminalSize()
+        const viewportTop = 2 // 1-indexed row right below header bar
+        const viewportBottom = viewportTop + this.lastViewportHeight - 1
+        const maxScroll = Math.max(0, this.totalWrappedLines - this.lastViewportHeight)
+
+        if (key.name === "mouseup") {
+            const wasDragging = this.draggingScrollbar
+            this.draggingScrollbar = false
+            return wasDragging
+        }
+
+        if (key.name === "mousedown") {
+            const { col, row } = key.mouse
+            if (col >= columns - 1 && row >= viewportTop && row <= viewportBottom) {
+                if (row === viewportTop) {
+                    this.scrollBy(3)
+                    return true
+                }
+                if (row === viewportBottom) {
+                    this.scrollBy(-3)
+                    return true
+                }
+                this.draggingScrollbar = true
+                this.scrollToScrollbarRow(row, viewportTop, viewportBottom, maxScroll)
+                return true
+            }
+            return false
+        }
+
+        if (key.name === "mousedrag" && this.draggingScrollbar) {
+            this.scrollToScrollbarRow(key.mouse.row, viewportTop, viewportBottom, maxScroll)
+            return true
+        }
+
+        return false
+    }
+
+    private scrollToScrollbarRow(
+        row: number,
+        viewportTop: number,
+        viewportBottom: number,
+        maxScroll: number,
+    ): void {
+        if (maxScroll <= 0) return
+        const trackTop = viewportTop + 1
+        const trackBottom = viewportBottom - 1
+        const trackSpan = Math.max(1, trackBottom - trackTop)
+        const clamped = Math.max(trackTop, Math.min(trackBottom, row))
+        const ratioFromTop = (clamped - trackTop) / trackSpan
+        this.scrollFromBottom = Math.round((1 - ratioFromTop) * maxScroll)
+        this.render()
+    }
+
     /**
      * Watches keyboard + mouse wheel while OpenRouter is streaming:
      * Esc / Ctrl+C cancels generation; PgUp / PgDn / Wheel scrolls transcript live!
@@ -277,6 +341,9 @@ export class ChatTui {
                     onCancel()
                     return
                 }
+                if (this.handleScrollbarMouse(key)) {
+                    continue
+                }
                 if (key.name === "wheelup" || (key.ctrl && key.name === "up")) {
                     this.scrollBy(3)
                 } else if (key.name === "wheeldown" || (key.ctrl && key.name === "down")) {
@@ -285,6 +352,8 @@ export class ChatTui {
                     this.scrollBy(Math.max(4, this.lastViewportHeight - 2))
                 } else if (key.name === "pagedown") {
                     this.scrollBy(-Math.max(4, this.lastViewportHeight - 2))
+                } else if (key.name === "home" && key.ctrl) {
+                    this.scrollBy(this.totalWrappedLines)
                 } else if (key.name === "end") {
                     this.scrollFromBottom = 0
                     this.render()
@@ -355,7 +424,14 @@ export class ChatTui {
                     return
                 }
 
-                // Scrolling inside chat viewport
+                // Scrolling inside chat viewport (scrollbar drag/click, mouse wheel, PgUp/PgDn, Ctrl+Arrows)
+                if (this.handleScrollbarMouse(key)) {
+                    return
+                }
+                if (key.name === "f2") {
+                    finish({ type: "hotkey", action: "toggle_mouse" })
+                    return
+                }
                 if (key.name === "wheelup" || (key.ctrl && key.name === "up")) {
                     this.scrollBy(3)
                     return
@@ -372,10 +448,57 @@ export class ChatTui {
                     this.scrollBy(-Math.max(4, this.lastViewportHeight - 2))
                     return
                 }
+                if (key.name === "home" && key.ctrl && this.input.length === 0) {
+                    this.scrollBy(this.totalWrappedLines)
+                    return
+                }
+                if (key.name === "end" && key.ctrl && this.input.length === 0) {
+                    this.scrollFromBottom = 0
+                    this.render()
+                    return
+                }
 
                 // Global hotkeys
                 if (key.ctrl && key.name === "c") {
+                    const sel = this.getSelectionRange()
+                    if (sel) {
+                        const selected = this.input.slice(sel[0], sel[1])
+                        void writeClipboard(selected)
+                            .then(() => this.setStatus(`Copied ${selected.length} chars to clipboard.`, "success"))
+                            .catch(() => this.setStatus("Could not copy selection to clipboard.", "warn"))
+                        return
+                    }
                     finish({ type: "hotkey", action: "exit" })
+                    return
+                }
+                if (key.ctrl && key.name === "x") {
+                    const sel = this.getSelectionRange()
+                    if (sel) {
+                        const selected = this.input.slice(sel[0], sel[1])
+                        this.replaceSelection("")
+                        this.render()
+                        void writeClipboard(selected)
+                            .then(() => this.setStatus(`Cut ${selected.length} chars to clipboard.`, "success"))
+                            .catch(() => {})
+                    }
+                    return
+                }
+                if (key.ctrl && key.name === "v") {
+                    void readClipboard()
+                        .then((clip) => {
+                            if (!clip) return
+                            this.replaceSelection(clip)
+                            this.render()
+                        })
+                        .catch(() => this.setStatus("Could not read clipboard.", "warn"))
+                    return
+                }
+                if (key.ctrl && key.name === "a") {
+                    if (this.input.length > 0) {
+                        this.selectionAnchor = 0
+                        this.cursorPos = this.input.length
+                        this.render()
+                    }
                     return
                 }
                 if (key.ctrl && key.name === "k") {
@@ -402,9 +525,13 @@ export class ChatTui {
                 }
 
                 if (key.name === "escape") {
-                    if (this.input.length > 0) {
+                    if (this.getSelectionRange()) {
+                        this.selectionAnchor = null
+                        this.render()
+                    } else if (this.input.length > 0) {
                         this.input = ""
                         this.cursorPos = 0
+                        this.selectionAnchor = null
                         this.historyIdx = -1
                         this.render()
                     } else if (this.scrollFromBottom > 0) {
@@ -418,6 +545,7 @@ export class ChatTui {
                 if (key.name === "tab") {
                     const suffix = this.findCompletionSuffix()
                     if (suffix) {
+                        this.selectionAnchor = null
                         this.input += suffix
                         this.cursorPos = this.input.length
                         this.render()
@@ -431,14 +559,18 @@ export class ChatTui {
                     (key.ctrl && key.name === "j") ||
                     (this.inBracketedPaste && key.name === "enter")
                 ) {
-                    this.insertText("\n")
+                    this.replaceSelection("\n")
                     this.render()
                     return
                 }
 
                 // Enter submits (unless trailing backslash for continuation)
                 if (key.name === "enter") {
-                    if (this.input.endsWith("\\") && this.cursorPos === this.input.length) {
+                    if (
+                        !this.getSelectionRange() &&
+                        this.input.endsWith("\\") &&
+                        this.cursorPos === this.input.length
+                    ) {
                         this.input = this.input.slice(0, -1) + "\n"
                         this.cursorPos = this.input.length
                         this.render()
@@ -447,6 +579,7 @@ export class ChatTui {
                     const text = this.input
                     this.input = ""
                     this.cursorPos = 0
+                    this.selectionAnchor = null
                     this.historyIdx = -1
                     this.historyDraft = ""
                     this.statusMessage = ""
@@ -456,9 +589,12 @@ export class ChatTui {
                     return
                 }
 
-                // Editing keys
+                // Editing keys (delete active selection if present)
                 if (key.name === "backspace") {
-                    if (this.cursorPos > 0) {
+                    if (this.getSelectionRange()) {
+                        this.replaceSelection("")
+                        this.render()
+                    } else if (this.cursorPos > 0) {
                         this.input =
                             this.input.slice(0, this.cursorPos - 1) +
                             this.input.slice(this.cursorPos)
@@ -468,7 +604,10 @@ export class ChatTui {
                     return
                 }
                 if (key.name === "delete") {
-                    if (this.cursorPos < this.input.length) {
+                    if (this.getSelectionRange()) {
+                        this.replaceSelection("")
+                        this.render()
+                    } else if (this.cursorPos < this.input.length) {
                         this.input =
                             this.input.slice(0, this.cursorPos) +
                             this.input.slice(this.cursorPos + 1)
@@ -479,34 +618,52 @@ export class ChatTui {
                 if (key.ctrl && key.name === "u") {
                     this.input = ""
                     this.cursorPos = 0
+                    this.selectionAnchor = null
                     this.render()
                     return
                 }
                 if (key.ctrl && key.name === "w") {
-                    const before = this.input.slice(0, this.cursorPos)
-                    const trimmed = before.replace(/\S+\s*$/, "")
-                    this.input = trimmed + this.input.slice(this.cursorPos)
-                    this.cursorPos = trimmed.length
+                    if (this.getSelectionRange()) {
+                        this.replaceSelection("")
+                    } else {
+                        const prev = findPrevWordBoundary(this.input, this.cursorPos)
+                        this.input = this.input.slice(0, prev) + this.input.slice(this.cursorPos)
+                        this.cursorPos = prev
+                    }
                     this.render()
                     return
                 }
                 if (key.name === "left") {
-                    if (this.cursorPos > 0) {
-                        this.cursorPos--
-                        this.render()
+                    const sel = this.getSelectionRange()
+                    if (!key.shift && !key.ctrl && sel) {
+                        this.moveCursor(sel[0], false)
+                    } else {
+                        const target = key.ctrl
+                            ? findPrevWordBoundary(this.input, this.cursorPos)
+                            : this.cursorPos - 1
+                        this.moveCursor(target, key.shift)
                     }
+                    this.render()
                     return
                 }
                 if (key.name === "right") {
-                    if (this.cursorPos < this.input.length) {
-                        this.cursorPos++
-                        this.render()
+                    const sel = this.getSelectionRange()
+                    if (!key.shift && !key.ctrl && sel) {
+                        this.moveCursor(sel[1], false)
+                    } else {
+                        const target = key.ctrl
+                            ? findNextWordBoundary(this.input, this.cursorPos)
+                            : this.cursorPos + 1
+                        this.moveCursor(target, key.shift)
                     }
+                    this.render()
                     return
                 }
-                if (key.name === "home" || (key.ctrl && key.name === "a")) {
-                    const lineStart = this.input.lastIndexOf("\n", this.cursorPos - 1) + 1
-                    this.cursorPos = lineStart
+                if (key.name === "home") {
+                    const lineStart = key.ctrl
+                        ? 0
+                        : this.input.lastIndexOf("\n", this.cursorPos - 1) + 1
+                    this.moveCursor(lineStart, key.shift)
                     this.render()
                     return
                 }
@@ -516,13 +673,43 @@ export class ChatTui {
                         this.render()
                         return
                     }
-                    const nextNl = this.input.indexOf("\n", this.cursorPos)
-                    this.cursorPos = nextNl === -1 ? this.input.length : nextNl
+                    const nextNl = key.ctrl ? -1 : this.input.indexOf("\n", this.cursorPos)
+                    this.moveCursor(nextNl === -1 ? this.input.length : nextNl, key.shift)
                     this.render()
                     return
                 }
 
-                // Input history on Up / Down
+                // Shift+Up / Shift+Down selects across lines or to start/end
+                if (key.name === "up" && key.shift) {
+                    const lineStart = this.input.lastIndexOf("\n", this.cursorPos - 1) + 1
+                    if (lineStart === 0) {
+                        this.moveCursor(0, true)
+                    } else {
+                        const col = this.cursorPos - lineStart
+                        const prevLineEnd = lineStart - 1
+                        const prevLineStart = this.input.lastIndexOf("\n", prevLineEnd - 1) + 1
+                        this.moveCursor(Math.min(prevLineEnd, prevLineStart + col), true)
+                    }
+                    this.render()
+                    return
+                }
+                if (key.name === "down" && key.shift) {
+                    const nextNl = this.input.indexOf("\n", this.cursorPos)
+                    if (nextNl === -1) {
+                        this.moveCursor(this.input.length, true)
+                    } else {
+                        const lineStart = this.input.lastIndexOf("\n", this.cursorPos - 1) + 1
+                        const col = this.cursorPos - lineStart
+                        const nextLineStart = nextNl + 1
+                        const nextLineEndIdx = this.input.indexOf("\n", nextLineStart)
+                        const nextLineEnd = nextLineEndIdx === -1 ? this.input.length : nextLineEndIdx
+                        this.moveCursor(Math.min(nextLineEnd, nextLineStart + col), true)
+                    }
+                    this.render()
+                    return
+                }
+
+                // Input history on Up / Down (without Shift)
                 if (key.name === "up") {
                     const hist = this.state.inputHistory
                     if (hist.length === 0) return
@@ -534,6 +721,7 @@ export class ChatTui {
                     }
                     this.input = hist[this.historyIdx] ?? ""
                     this.cursorPos = this.input.length
+                    this.selectionAnchor = null
                     this.render()
                     return
                 }
@@ -548,12 +736,13 @@ export class ChatTui {
                         this.input = this.historyDraft
                     }
                     this.cursorPos = this.input.length
+                    this.selectionAnchor = null
                     this.render()
                     return
                 }
 
                 if (key.name === "char" && !key.ctrl) {
-                    this.insertText(key.text)
+                    this.replaceSelection(key.text)
                     this.render()
                 }
             }
@@ -571,9 +760,35 @@ export class ChatTui {
         })
     }
 
-    private insertText(text: string): void {
-        this.input = this.input.slice(0, this.cursorPos) + text + this.input.slice(this.cursorPos)
-        this.cursorPos += text.length
+    private getSelectionRange(): [number, number] | null {
+        if (this.selectionAnchor === null || this.selectionAnchor === this.cursorPos) return null
+        return this.selectionAnchor < this.cursorPos
+            ? [this.selectionAnchor, this.cursorPos]
+            : [this.cursorPos, this.selectionAnchor]
+    }
+
+    private moveCursor(nextPos: number, extendSelection: boolean): void {
+        const clamped = Math.max(0, Math.min(this.input.length, nextPos))
+        if (extendSelection) {
+            if (this.selectionAnchor === null) this.selectionAnchor = this.cursorPos
+            this.cursorPos = clamped
+            if (this.selectionAnchor === this.cursorPos) this.selectionAnchor = null
+        } else {
+            this.selectionAnchor = null
+            this.cursorPos = clamped
+        }
+    }
+
+    private replaceSelection(text: string): void {
+        const sel = this.getSelectionRange()
+        if (sel) {
+            this.input = this.input.slice(0, sel[0]) + text + this.input.slice(sel[1])
+            this.cursorPos = sel[0] + text.length
+            this.selectionAnchor = null
+        } else {
+            this.input = this.input.slice(0, this.cursorPos) + text + this.input.slice(this.cursorPos)
+            this.cursorPos += text.length
+        }
         this.statusMessage = ""
     }
 
@@ -680,10 +895,12 @@ export class ChatTui {
             }
         }
 
-        // Split input into visual lines while tracking exact cursor (row, col)
+        // Split input into visual lines while tracking exact cursor (row, col) and selection highlight
         const rawLines = this.input.split("\n")
+        const sel = this.getSelectionRange()
         interface VisualRow {
             text: string
+            startOffset: number
             isFirst: boolean
             isLast: boolean
         }
@@ -702,7 +919,12 @@ export class ChatTui {
                     cursorRow = visualRows.length
                     cursorColInText = 0
                 }
-                visualRows.push({ text: "", isFirst: r === 0, isLast: r === rawLines.length - 1 })
+                visualRows.push({
+                    text: "",
+                    startOffset: lineStart,
+                    isFirst: r === 0,
+                    isLast: r === rawLines.length - 1,
+                })
             } else {
                 for (let offset = 0; offset < raw.length; offset += textWidth) {
                     const seg = raw.slice(offset, offset + textWidth)
@@ -718,6 +940,7 @@ export class ChatTui {
                     }
                     visualRows.push({
                         text: seg,
+                        startOffset: segStart,
                         isFirst: r === 0 && offset === 0,
                         isLast: r === rawLines.length - 1 && offset + textWidth >= raw.length,
                     })
@@ -741,11 +964,22 @@ export class ChatTui {
         const visibleSlice = visualRows.slice(startRow, startRow + maxVisibleComposerRows)
         const lines = visibleSlice.map((vr, idx) => {
             const lead = vr.isFirst ? ` ${theme.accent("›")} ` : contPrefix
+            let styledText = vr.text
+            if (sel) {
+                const s0 = Math.max(0, sel[0] - vr.startOffset)
+                const s1 = Math.min(vr.text.length, sel[1] - vr.startOffset)
+                if (s0 < s1) {
+                    styledText =
+                        vr.text.slice(0, s0) +
+                        theme.highlightRow(vr.text.slice(s0, s1)) +
+                        vr.text.slice(s1)
+                }
+            }
             const suffix =
-                vr.isLast && ghost && startRow + idx === visualRows.length - 1
+                vr.isLast && ghost && !sel && startRow + idx === visualRows.length - 1
                     ? theme.muted(truncatePlain(ghost, Math.max(0, textWidth - vr.text.length)))
                     : ""
-            return `${lead}${vr.text}${suffix}`
+            return `${lead}${styledText}${suffix}`
         })
 
         return {
@@ -795,15 +1029,16 @@ export class ChatTui {
             truncatePlain(`${leftHeader}${" ".repeat(headerGap)}${rightHeader}`, columns),
         )
 
-        // 4. Viewport rows with right-edge scrollbar
+        // 4. Viewport rows with prominent clickable/draggable right-edge scrollbar (▲ ░ █ ▼)
         const hasScroll = allLines.length > viewportHeight
+        const trackHeight = Math.max(1, viewportHeight - 2)
         const thumbSize = hasScroll
-            ? Math.max(1, Math.round((viewportHeight / allLines.length) * viewportHeight))
+            ? Math.max(1, Math.min(trackHeight, Math.round((viewportHeight / allLines.length) * trackHeight)))
             : 0
         const thumbTop = hasScroll
             ? Math.min(
-                  viewportHeight - thumbSize,
-                  Math.round((startIdx / Math.max(1, maxScroll)) * (viewportHeight - thumbSize)),
+                  trackHeight - thumbSize,
+                  Math.round((startIdx / Math.max(1, maxScroll)) * (trackHeight - thumbSize)),
               )
             : 0
 
@@ -811,11 +1046,20 @@ export class ChatTui {
         for (let r = 0; r < viewportHeight; r++) {
             const line = visibleTranscript[r] ?? ""
             const padded = padAnsi(line, columns - 2)
-            const bar = hasScroll
-                ? r >= thumbTop && r < thumbTop + thumbSize
-                    ? theme.accent("┃")
-                    : theme.muted("│")
-                : " "
+            let bar: string
+            if (viewportHeight >= 3 && r === 0) {
+                bar = hasScroll && startIdx > 0 ? theme.accentBold("▲") : theme.muted("▲")
+            } else if (viewportHeight >= 3 && r === viewportHeight - 1) {
+                bar = hasScroll && this.scrollFromBottom > 0 ? theme.accentBold("▼") : theme.muted("▼")
+            } else if (hasScroll) {
+                const trackRow = viewportHeight >= 3 ? r - 1 : r
+                bar =
+                    trackRow >= thumbTop && trackRow < thumbTop + thumbSize
+                        ? theme.accentBold("█")
+                        : theme.muted("░")
+            } else {
+                bar = theme.muted("│")
+            }
             viewportLines.push(`${padded} ${bar}`)
         }
 
@@ -831,7 +1075,8 @@ export class ChatTui {
         } else if (this.statusMessage) {
             statusTag = ` ${truncatePlain(this.statusMessage, Math.max(20, columns - 12))} `
         } else if (this.scrollFromBottom > 0) {
-            statusTag = ` ↑ Scrolled ${this.scrollFromBottom}L · PgDn/End to return `
+            const pct = maxScroll > 0 ? Math.round((startIdx / maxScroll) * 100) : 100
+            statusTag = ` ▲ ${pct}% · ${this.scrollFromBottom}L above bottom · Wheel / PgDn / End ↓ `
         }
 
         let dividerLine: string
@@ -852,8 +1097,8 @@ export class ChatTui {
         }
 
         // 6. Bottom Keybinding Footer Bar (full width)
-        const footerText =
-            "  ^K Models  ^G Settings  ^O Chats  ^N New  Tab Complete  ^J Newline  PgUp/Dn Scroll  /? Help  ^C Quit"
+        const mouseTag = fullScreen.isMouseEnabled() ? "F2 Mouse:Scroll" : "F2 Mouse:Select"
+        const footerText = `  ^K Models  ^G Settings  ^O Chats  ^N New  PgUp/Dn Scroll  ${mouseTag}  /? Help  ^C Quit`
         const footerLine = theme.footerBar(padAnsi(truncatePlain(footerText, columns), columns))
 
         // Assemble full frame

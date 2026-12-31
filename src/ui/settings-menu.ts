@@ -16,7 +16,9 @@ import {
 import { fetchKeyInfo } from "../openrouter/client"
 import type { OpenRouterModel } from "../openrouter/types"
 import { runModelPicker } from "./model-picker"
+import { promptMultilineText } from "./multiline-editor"
 import { runPicker } from "./picker"
+import { fullScreen } from "./screen"
 import { Spinner } from "./spinner"
 import { promptConfirm, promptText, showFullScreenMessage } from "./terminal"
 import {
@@ -163,50 +165,88 @@ export async function runFirstRunSetup(ctx: SettingsContext): Promise<SettingsRe
     return { config, models }
 }
 
+const REASONING_EFFORT_DESCRIPTIONS: Record<ReasoningEffort, string> = {
+    off: "Disable explicit reasoning effort (fastest, lowest token usage)",
+    low: "Light reasoning for straightforward tasks",
+    medium: "Balanced reasoning depth and speed",
+    high: "Deep reasoning for complex coding, math, or architecture problems",
+}
+
+async function runReasoningEffortPicker(
+    currentEffort: ReasoningEffort,
+): Promise<ReasoningEffort | null> {
+    const items: MenuItem[] = VALID_REASONING_EFFORTS.map((effort) => ({
+        id: effort,
+        label: effort,
+        value: effort === currentEffort ? "● active" : "",
+        description: REASONING_EFFORT_DESCRIPTIONS[effort],
+    }))
+
+    const chosen = await runPicker<MenuItem>({
+        title: "Settings › Generation › Reasoning Effort",
+        searchable: false,
+        initialSelectedId: (it) => it.id === currentEffort,
+        getItems: () => items,
+        renderItem: (item, sel, width) => {
+            const left = padPlain(item.label, 14)
+            const right = truncatePlain(item.value, Math.max(10, width - 20))
+            if (sel) return theme.highlightRow(`> ${left}  ${right}`)
+            return `  ${left}  ${theme.success(right)}`
+        },
+        renderFooter: (item) => theme.muted(item?.description ?? ""),
+        helpLine: "↑↓ Select Reasoning Effort · Enter Confirm · Esc Back",
+    })
+
+    return chosen ? (chosen.id as ReasoningEffort) : null
+}
+
 async function runGenerationSubmenu(config: PixConfig, paths: PixPaths): Promise<PixConfig> {
     let current = config
     let status = ""
+    let lastSelectedId = "temperature"
+
+    const buildItems = (): MenuItem[] => [
+        {
+            id: "temperature",
+            label: "Temperature",
+            value: String(current.generation.temperature),
+            description: "Creativity / randomness (0.0 = deterministic, 2.0 = very creative)",
+        },
+        {
+            id: "maxTokens",
+            label: "Max Tokens",
+            value: String(current.generation.maxTokens),
+            description: "Maximum completion tokens per response (64 - 131072)",
+        },
+        {
+            id: "topP",
+            label: "Top P",
+            value: String(current.generation.topP),
+            description: "Nucleus sampling threshold (0.01 - 1.0)",
+        },
+        {
+            id: "reasoningEffort",
+            label: "Reasoning Effort",
+            value: `◀ ${current.generation.reasoningEffort} ▶`,
+            description:
+                "Use ←/→ to switch (off, low, medium, high) or press Enter to pick with ↑/↓",
+        },
+        {
+            id: "showReasoning",
+            label: "Show Reasoning Output",
+            value: `◀ ${current.generation.showReasoning ? "on" : "off"} ▶`,
+            description:
+                "Display model thinking/reasoning tokens before the answer (←/→ or Enter to toggle)",
+        },
+        {
+            id: "back",
+            label: "← Back",
+            value: "",
+            description: "Return to main settings menu",
+        },
+    ]
 
     while (true) {
-        const items: MenuItem[] = [
-            {
-                id: "temperature",
-                label: "Temperature",
-                value: String(current.generation.temperature),
-                description: "Creativity / randomness (0.0 = deterministic, 2.0 = very creative)",
-            },
-            {
-                id: "maxTokens",
-                label: "Max Tokens",
-                value: String(current.generation.maxTokens),
-                description: "Maximum completion tokens per response (64 - 131072)",
-            },
-            {
-                id: "topP",
-                label: "Top P",
-                value: String(current.generation.topP),
-                description: "Nucleus sampling threshold (0.01 - 1.0)",
-            },
-            {
-                id: "reasoningEffort",
-                label: "Reasoning Effort",
-                value: current.generation.reasoningEffort,
-                description: "For reasoning models: off, low, medium, or high (Enter cycles)",
-            },
-            {
-                id: "showReasoning",
-                label: "Show Reasoning Output",
-                value: current.generation.showReasoning ? "on" : "off",
-                description: "Display model thinking/reasoning tokens in dim italic before the answer",
-            },
-            {
-                id: "back",
-                label: "← Back",
-                value: "",
-                description: "Return to main settings menu",
-            },
-        ]
-
         const initialStatus = status
         status = ""
 
@@ -214,7 +254,8 @@ async function runGenerationSubmenu(config: PixConfig, paths: PixPaths): Promise
             title: "Settings › Generation",
             searchable: false,
             initialStatus,
-            getItems: () => items,
+            initialSelectedId: (it) => it.id === lastSelectedId,
+            getItems: () => buildItems(),
             renderItem: (item, sel, width) => {
                 const left = padPlain(item.label, 24)
                 const right = truncatePlain(item.value, Math.max(10, width - 30))
@@ -222,10 +263,43 @@ async function runGenerationSubmenu(config: PixConfig, paths: PixPaths): Promise
                 return `  ${left}  ${theme.accent(right)}`
             },
             renderFooter: (item) => theme.muted(item?.description ?? ""),
-            helpLine: "↑↓ Navigate · Enter Edit/Toggle · Esc Back",
+            helpLine: "↑↓ Navigate · ←→ Change Effort/Toggle · Enter Open/Edit · Esc Back",
+            onAction: async (key, item) => {
+                if (!item) return
+                if (item.id === "reasoningEffort" && (key.name === "left" || key.name === "right")) {
+                    const idx = VALID_REASONING_EFFORTS.indexOf(current.generation.reasoningEffort)
+                    const delta = key.name === "right" ? 1 : -1
+                    const nextIdx =
+                        (idx + delta + VALID_REASONING_EFFORTS.length) %
+                        VALID_REASONING_EFFORTS.length
+                    const next = VALID_REASONING_EFFORTS[nextIdx]
+                    current = {
+                        ...current,
+                        generation: { ...current.generation, reasoningEffort: next },
+                    }
+                    await saveConfig(current, paths)
+                    return {
+                        refreshItems: true,
+                        statusMessage: `Reasoning effort: ${next}`,
+                    }
+                }
+                if (item.id === "showReasoning" && (key.name === "left" || key.name === "right")) {
+                    const next = !current.generation.showReasoning
+                    current = {
+                        ...current,
+                        generation: { ...current.generation, showReasoning: next },
+                    }
+                    await saveConfig(current, paths)
+                    return {
+                        refreshItems: true,
+                        statusMessage: `Show reasoning: ${next ? "on" : "off"}`,
+                    }
+                }
+            },
         })
 
         if (!choice || choice.id === "back") return current
+        lastSelectedId = choice.id
 
         if (choice.id === "temperature") {
             const ans = await promptText("Temperature (0.0 - 2.0)", {
@@ -270,12 +344,12 @@ async function runGenerationSubmenu(config: PixConfig, paths: PixPaths): Promise
                 }
             }
         } else if (choice.id === "reasoningEffort") {
-            const idx = VALID_REASONING_EFFORTS.indexOf(current.generation.reasoningEffort)
-            const next: ReasoningEffort =
-                VALID_REASONING_EFFORTS[(idx + 1) % VALID_REASONING_EFFORTS.length]
-            current = { ...current, generation: { ...current.generation, reasoningEffort: next } }
-            await saveConfig(current, paths)
-            status = `Reasoning effort set to ${next}`
+            const next = await runReasoningEffortPicker(current.generation.reasoningEffort)
+            if (next) {
+                current = { ...current, generation: { ...current.generation, reasoningEffort: next } }
+                await saveConfig(current, paths)
+                status = `Reasoning effort set to ${next}`
+            }
         } else if (choice.id === "showReasoning") {
             const next = !current.generation.showReasoning
             current = { ...current, generation: { ...current.generation, showReasoning: next } }
@@ -349,6 +423,13 @@ async function runUiSubmenu(config: PixConfig, paths: PixPaths): Promise<PixConf
                 label: "Black & White Mode",
                 value: current.ui.monochrome ? "on" : "off",
                 description: "Render the entire UI and Markdown in monochrome black & white (no colors)",
+            },
+            {
+                id: "mouseScroll",
+                label: "Mouse Scrollbar & Wheel",
+                value: current.ui.mouseScroll ? "on" : "off",
+                description:
+                    "Enable mouse wheel & draggable scrollbar (Shift+Drag to select, or press F2 in chat)",
             },
             {
                 id: "renderMarkdown",
@@ -449,6 +530,8 @@ async function runUiSubmenu(config: PixConfig, paths: PixPaths): Promise<PixConf
         }
         if (key === "monochrome") {
             setMonochrome(nextVal)
+        } else if (key === "mouseScroll") {
+            fullScreen.setMouseEnabled(nextVal)
         }
         await saveConfig(current, paths)
     }
@@ -686,8 +769,8 @@ export async function runSettingsMenu(ctx: SettingsContext): Promise<SettingsRes
                 title: "Settings › System Prompt",
                 searchable: false,
                 getItems: () => [
+                    { id: "edit", label: "Edit System Prompt", value: "", description: "Open full-screen multi-line editor (Enter = newline, Ctrl+S = save)" },
                     { id: "view", label: "View Full Prompt", value: "", description: "Read the current system prompt" },
-                    { id: "edit", label: "Edit System Prompt", value: "", description: "Enter a new system prompt" },
                     { id: "reset", label: "Reset to Default", value: "", description: "Restore PixAI default system prompt" },
                     { id: "back", label: "← Back", value: "", description: "" },
                 ],
@@ -702,8 +785,9 @@ export async function runSettingsMenu(ctx: SettingsContext): Promise<SettingsRes
                     wrapAnsiText(config.generation.systemPrompt, 76),
                 )
             } else if (action?.id === "edit") {
-                const next = await promptText("System prompt", {
-                    defaultValue: config.generation.systemPrompt.replace(/\r?\n/g, " "),
+                const next = await promptMultilineText("Edit System Prompt", {
+                    defaultValue: config.generation.systemPrompt,
+                    subtitle: "Press Enter for new lines · Press Ctrl+S (or Ctrl+D) to save · Esc to cancel",
                 })
                 if (next !== null && next.trim()) {
                     config = {
