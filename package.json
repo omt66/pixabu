@@ -4,6 +4,14 @@
   "description": "Fast, streaming terminal AI chat CLI with live model picker, settings, and persistent sessions.",
   "author": "omt66",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/omt66/pixieai.git"
+  },
+  "homepage": "https://github.com/omt66/pixieai#readme",
+  "bugs": {
+    "url": "https://github.com/omt66/pixieai/issues"
+  },
   "type": "module",
   "module": "src/index.ts",
   "bin": {

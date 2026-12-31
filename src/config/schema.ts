@@ -86,7 +86,7 @@ export function createDefaultConfig(): PixConfig {
                 "openai/gpt-4o-mini",
             ],
             recentModels: [],
-            siteUrl: "https://github.com/omt66/pixie",
+            siteUrl: "https://github.com/omt66/pixieai",
             appName: "Pixie",
         },
         generation: {
